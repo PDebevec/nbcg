@@ -428,10 +428,13 @@ curl 'http://localhost:3000/api/search?isbn=978-3-16-148410-0'
 curl 'http://localhost:3000/api/search?isbn=9783161484100'
 curl 'http://localhost:3000/api/search?cobissId=922222'
 
+# Everything inside a collection, at any depth (combines with every other param)
+curl 'http://localhost:3000/api/search?collection=<collection_id>&q=keyword'
+
 # Get item by ID
 curl http://localhost:3000/api/search/<item_id>
 
-# Get children of a parent item (paginated)
+# Get the direct children of a parent item (paginated); 404 if the caller cannot see the parent
 curl 'http://localhost:3000/api/search/<parent_id>/children?page=1&limit=20'
 ```
 
@@ -447,7 +450,48 @@ curl 'http://localhost:3000/api/search/<parent_id>/children?page=1&limit=20'
 | `fullText`     | string | Search extracted PDF text; hits include `matchedFiles` with highlight snippets |
 | `fields`       | string | Comma-separated `_source` projection. **Allowlisted** — see below |
 | `sort`         | string | `relevance` (default), `newest`, or `issueDate` (oldest `metadata.issue.date` first, undated last) |
-| `excludeSerialIssues` | boolean | `true` leaves out every item whose parent is a serial (`collectionType` 4); the serial itself still matches. The public catalogue sends it; off by default. The serials' ids are looked up first, then excluded with `must_not terms parent_relations.parentId` |
+| `excludeSerialIssues` | boolean | `true` leaves out every item whose parent is a serial (`collectionType` 4); the serial itself still matches. The public catalogue sends it; off by default. The serials' ids are looked up first, then excluded with `must_not terms parent_relations.parentId`. Ignored while `collection` is set |
+| `collection`   | string | `GET /search` only. Everything inside this collection at any depth — see [Inside a collection](#inside-a-collection-collection) |
+
+#### Inside a collection (`collection`)
+
+`?collection=<id>` (since 2026-12-01) returns everything inside the
+collection, at any depth, and combines with every other param:
+
+| Inside the collection | Returned? |
+|---|---|
+| a subcollection the caller can see | yes, and everything inside it, recursively |
+| a subcollection the caller **cannot** see (a draft for a reader, `PRIVATE`/`HIDDEN` beyond their scopes) | no, and nothing below it |
+| a serial (`collectionType` 4) | the serial yes, its issues no |
+| when the collection searched **is** the serial | its issues yes |
+
+- **Several parents:** an item is returned when at least one path from the
+  collection reaches it through visible, non-serial collections.
+- **What is followed:** only collections (`collectionType > 0`) are walked; a
+  `collectionType` 0 item that has children is not.
+- **The collection itself** is never a hit; one the caller cannot see, or one
+  that does not exist, is a 404.
+- **`excludeSerialIssues`** is ignored while `collection` is set.
+- **`type`:** the walk uses everything the caller can see, whatever `type`
+  says, and `type` filters only the hits. Staff searching `type=records` still
+  get the records inside a draft subcollection.
+
+How it works: `resolveCollectionScope` in `search.service.ts` checks that the
+root is visible, then walks down one nesting level per OpenSearch query
+(`terms parent_relations.parentId` on the current level, `collectionType > 0`,
+not 4, the caller's visibility clause). The search then adds
+`terms parent_relations.parentId: [root + every collection found]`. Cost: one
+small filter-only query per nesting level, ~3–4 ms each, mostly round trip.
+Measured on 50,000 records (2026-12-01): 36 ms median for a 4-level, 1,000-collection
+scope against 7 ms for a plain search; Postgres is not touched. Re-measure with
+`backend/scripts/bench-collection-search.py all`. It fails with a 500 rather than
+return a truncated scope if one level holds 10,000+ collections or the nesting
+passes 32 levels. Design and cost reasoning:
+[plans/collection-search.md](plans/collection-search.md).
+
+`GET /search/:id/children` stays a list of **direct** children, for browsing a
+collection page. Since 2026-12-01 it returns 404 when the caller cannot see the
+parent; it used to list a hidden collection's visible children.
 
 **Filters** — exact, they narrow the hits without changing the score. Same
 params on `GET /search/:id/children`.

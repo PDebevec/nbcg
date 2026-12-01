@@ -142,6 +142,25 @@ describe('MetadataValidatorService', () => {
     });
   });
 
+  it('needs only a title for a primary collection, as a draft and to publish', async () => {
+    const { db } = fakeDb([], {});
+    const service = new MetadataValidatorService(db as any, schema);
+    const primary = { title: 'Knjige', collectionType: 1 };
+    const results = await service.validate([
+      { id: null, metadata: primary, itemState: 'NEW', targetState: 'DRAFT' },
+      { id: null, metadata: primary, itemState: 'NEW', targetState: 'RECORD' },
+      { id: 'p', metadata: primary, itemState: 'DRAFT', targetState: 'RECORD' },
+      // An ordinary collection still needs its material type.
+      { id: null, metadata: { title: 'Zbirka', collectionType: 3 }, itemState: 'NEW', targetState: 'DRAFT' },
+    ]);
+    expect(results.map((r) => [r.ok, r.missing.map((m) => m.path)])).toEqual([
+      [true, []],
+      [true, []],
+      [true, []],
+      [false, ['materialType']],
+    ]);
+  });
+
   it('passes silently when everything is complete', async () => {
     const { db } = fakeDb([], {});
     const service = new MetadataValidatorService(db as any, schema);

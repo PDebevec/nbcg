@@ -116,7 +116,7 @@ export default {
     recordBlocked: 'This record cannot be saved yet:',
     draftBlocked: 'This draft cannot be saved yet:',
     recordTail: 'A record must stay complete. Fill it in, or return the record to draft.',
-    draftTail: 'A draft needs a title and a material type.',
+    draftTail: 'A draft needs a title and a material type (a primary collection only a title).',
     publishLead: 'Still needed to publish ({count}):',
     publishTail: 'The draft can be saved without them.',
   },
@@ -160,7 +160,7 @@ export default {
       'Saves the draft first, then the server runs the same check. Publishing closes any open review task on this item.',
     publishBlockedHelp: 'Turns on when the fields listed above are filled in.',
     toDraftHelp:
-      'Moves the record to Drafts together with your changes. A draft needs only a title and a material type.',
+      'Moves the record to Drafts together with your changes. A draft needs only a title and a material type (a primary collection only a title).',
   },
   openTask: {
     title: 'Open task',

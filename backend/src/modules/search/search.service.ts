@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { VisibilityStatus } from '../../../generated/prisma/enums';
 import { OpenSearchService } from '../../core/opensearch/opensearch.service';
 import { ResourceAccessService } from '../../core/auth/resource-access.service';
@@ -545,6 +545,19 @@ function mapAuthorSuggestResult(field: string, raw: any, q: string | undefined, 
 /** Upper bound on serials `excludeSerialIssues` looks up — the library has a few dozen. */
 const SERIAL_LOOKUP_LIMIT = 1000;
 
+/** `collectionType` of a serial: shown inside a collection search, its issues are not. */
+const SERIAL_COLLECTION_TYPE = 4;
+
+/**
+ * The `collection` walk reads one nesting level per query. More collections
+ * than this on one level would not fit the `from + size` window, so the walk
+ * fails instead of returning a truncated scope.
+ */
+const COLLECTION_LEVEL_LIMIT = 10000;
+
+/** Nesting levels the walk follows before giving up — far beyond any real tree. */
+const COLLECTION_MAX_DEPTH = 32;
+
 @Injectable()
 export class SearchService {
   constructor(
@@ -565,17 +578,27 @@ export class SearchService {
     const requestedType = dto.type ?? 'all';
     const { indices, visibilityClause } = this.buildVisibilityQuery(requestedType, filter);
 
+    // Resolved before the empty-index shortcut, so a collection the caller
+    // cannot see is a 404 whatever `type` asks for.
+    const collection = dto.collection?.trim();
+    const scope = collection ? await this.resolveCollectionScope(collection, filter) : null;
+
     if (indices.length === 0) {
       return { total: 0, page, limit, pages: 0, hits: [] };
     }
 
     const showAttribution = canSeeAttribution(principal);
     const userQuery = buildQuery(dto);
-    const serialIds = dto.excludeSerialIssues ? await this.serialIds() : [];
+    // Inside a collection the scope already decides about serial issues: left
+    // out below a serial, shown when the serial is the collection searched.
+    const serialIds = dto.excludeSerialIssues && !scope ? await this.serialIds() : [];
     const query = {
       bool: {
         must: [userQuery],
-        filter: [visibilityClause],
+        filter: [
+          visibilityClause,
+          ...(scope ? [{ terms: { 'parent_relations.parentId': scope } }] : []),
+        ],
         ...(serialIds.length > 0
           ? { must_not: [{ terms: { 'parent_relations.parentId': serialIds } }] }
           : {}),
@@ -625,6 +648,84 @@ export class SearchService {
     return hits.map((hit) => String(hit._id));
   }
 
+  /**
+   * The parent ids whose children make up "everything inside" `id`: `id`
+   * itself plus every collection below it the caller can see, found one
+   * nesting level per query. A collection the caller cannot see never comes
+   * back from a level query, so nothing under it is reached. A serial is not
+   * followed, so its issues are not reached either (unless `id` is the serial).
+   * The search then filters on `parent_relations.parentId`, so an item counts
+   * when ANY of its parents is in the scope: one path through visible,
+   * non-serial collections is enough. Only collections are followed, never a
+   * `collectionType` 0 item that happens to have children.
+   *
+   * Uses the caller's whole visibility (`type=all`), not the requested `type`:
+   * staff searching records still reach the records inside a draft
+   * subcollection they can see.
+   */
+  private async resolveCollectionScope(id: string, filter: VisibilityFilter): Promise<string[]> {
+    const root = await this.findVisible(id, filter);
+    if (!root) throw new NotFoundException(`Item with id "${id}" not found`);
+    if (root.collectionType === SERIAL_COLLECTION_TYPE) return [id];
+
+    const { indices, visibilityClause } = this.buildVisibilityQuery('all', filter);
+    const scope = new Set([id]);
+    let frontier = [id];
+
+    for (let depth = 0; frontier.length > 0; depth++) {
+      if (depth === COLLECTION_MAX_DEPTH) {
+        throw new InternalServerErrorException(
+          `Collection ${id} nests deeper than ${COLLECTION_MAX_DEPTH} levels`,
+        );
+      }
+      const result = await this.opensearch.search(indices, {
+        size: COLLECTION_LEVEL_LIMIT,
+        _source: false,
+        query: {
+          bool: {
+            filter: [
+              { terms: { 'parent_relations.parentId': frontier } },
+              { range: { 'metadata.collectionType': { gt: 0 } } },
+              visibilityClause,
+            ],
+            must_not: [{ term: { 'metadata.collectionType': SERIAL_COLLECTION_TYPE } }],
+          },
+        },
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const hits: any[] = (result as any)?.hits?.hits ?? [];
+      if (hits.length >= COLLECTION_LEVEL_LIMIT) {
+        throw new InternalServerErrorException(
+          `Collection ${id} has ${COLLECTION_LEVEL_LIMIT}+ collections on one level; the scope would be truncated`,
+        );
+      }
+      // The visited check matters only with several parents: cycles are refused on connect.
+      frontier = hits.map((hit) => String(hit._id)).filter((childId) => !scope.has(childId));
+      for (const childId of frontier) scope.add(childId);
+    }
+
+    return [...scope];
+  }
+
+  /**
+   * The item's `collectionType` when the caller may see it, `null` when the
+   * item does not exist or is outside the caller's visibility. Uses the same
+   * clause as the search, so "visible" cannot mean two things.
+   */
+  private async findVisible(id: string, filter: VisibilityFilter): Promise<{ collectionType: number } | null> {
+    const { indices, visibilityClause } = this.buildVisibilityQuery('all', filter);
+    const result = await this.opensearch.search(indices, {
+      size: 1,
+      _source: ['metadata.collectionType'],
+      query: { bool: { filter: [{ ids: { values: [id] } }, visibilityClause] } },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const hit = (result as any)?.hits?.hits?.[0];
+    if (!hit) return null;
+    const collectionType = Number(hit._source?.metadata?.collectionType ?? 0);
+    return { collectionType: Number.isFinite(collectionType) ? collectionType : 0 };
+  }
+
   async getChildren(id: string, dto: SearchQueryDto, principal: Principal): Promise<SearchResult> {
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 20;
@@ -635,6 +736,12 @@ export class SearchService {
     }
 
     const filter = this.access.visibilityFilter(principal);
+
+    // A collection the caller cannot see does not list its children either
+    // (it used to: only the children's own visibility was checked).
+    if (!(await this.findVisible(id, filter))) {
+      throw new NotFoundException(`Item with id "${id}" not found`);
+    }
     const requestedType = dto.type ?? 'all';
     const { indices, visibilityClause } = this.buildVisibilityQuery(requestedType, filter);
 

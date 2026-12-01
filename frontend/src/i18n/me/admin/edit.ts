@@ -116,7 +116,7 @@ export default {
     recordBlocked: 'Ovaj zapis se još ne može sačuvati:',
     draftBlocked: 'Ovaj nacrt se još ne može sačuvati:',
     recordTail: 'Zapis mora ostati potpun. Popunite polje ili vratite zapis u nacrt.',
-    draftTail: 'Nacrtu su potrebni naslov i vrsta građe.',
+    draftTail: 'Nacrtu su potrebni naslov i vrsta građe (primarnoj zbirci samo naslov).',
     publishLead: 'Još potrebno za objavu ({count}):',
     publishTail: 'Nacrt se može sačuvati i bez njih.',
   },
@@ -160,7 +160,7 @@ export default {
       'Prvo čuva nacrt, zatim server izvršava istu provjeru. Objava zatvara otvoreni zadatak pregleda za ovaj zapis.',
     publishBlockedHelp: 'Postaje dostupno kada se popune gore navedena polja.',
     toDraftHelp:
-      'Premješta zapis u nacrte zajedno sa vašim izmjenama. Nacrtu su potrebni samo naslov i vrsta građe.',
+      'Premješta zapis u nacrte zajedno sa vašim izmjenama. Nacrtu su potrebni samo naslov i vrsta građe (primarnoj zbirci samo naslov).',
   },
   openTask: {
     title: 'Otvoren zadatak',

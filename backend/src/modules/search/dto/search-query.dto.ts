@@ -116,6 +116,19 @@ export class SearchQueryDto {
   @IsBoolean()
   excludeSerialIssues?: boolean;
 
+  /**
+   * `GET /search` only (not `/:id/children`): everything inside this collection,
+   * at any depth. That is its children plus the children of every collection
+   * below it that the caller can see. A collection the caller cannot see is
+   * left out together with everything under it. A serial (`collectionType` 4)
+   * is shown but its issues are not, unless the serial is this collection.
+   * 404 when the caller cannot see the collection itself. While set,
+   * `excludeSerialIssues` is ignored: the walk already decides about issues.
+   */
+  @IsOptional()
+  @IsString()
+  collection?: string;
+
   // ── Response shape ──
 
   /** Comma-separated field names to include in the response. If omitted, all fields are returned. `id` is always included. */

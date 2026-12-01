@@ -4,7 +4,8 @@
 # ============================================================================
 #
 # Tests every API endpoint with all auth personas (admin, editor, cataloguer,
-# reader, anonymous). Covers: health, search visibility, items CRUD,
+# reader, anonymous). Covers: health, search visibility, search inside a
+# collection, items CRUD,
 # transitions, relations, files, COBISS import/preview, task delegation
 # (workflow v2: stages, handoff stack, one open task per item), metadata
 # schema v2 (schema, vocabularies, suggest, draft/record validation on every
@@ -575,6 +576,98 @@ http GET "$API/search?q=TEST-SUITE-&page=1&limit=2" "$TOKEN_ADMIN"
 assert_status "Pagination works" "200"
 
 # ============================================================================
+# 5c. SEARCH INSIDE A COLLECTION (?collection=<id>)
+# ============================================================================
+section "5c. Search Inside a Collection"
+
+# A primary collection P (public record, title only):
+#   P ── C (public) ── R1            shown at any depth
+#   P ── H (PRIVATE) ── RH (public)   a reader cannot see H, so not RH either
+#   P ── S (serial) ── I (issue)      the serial is shown, its issue only inside S
+CS="TCS$(date +%s)"
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PUBLIC\",\"metadata\":{\"title\":\"TEST-SUITE-CS-PRIMARY $CS\",\"collectionType\":1}}"
+assert_status "Create a primary collection as a public record (title only)" "201"
+CS_P=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_P")
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PUBLIC\",\"metadata\":{\"title\":\"TEST-SUITE-CS-COLL $CS\",$DRAFTABLE,\"collectionType\":3},\"parentIds\":[\"$CS_P\"]}"
+assert_status "Create a public collection inside it" "201"
+CS_C=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_C")
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PUBLIC\",\"metadata\":{\"title\":\"TEST-SUITE-CS-R1 Rjedak$CS\",$PUBLISHABLE,\"collectionType\":0},\"parentIds\":[\"$CS_C\"]}"
+assert_status "Create a public record two levels down" "201"
+CS_R1=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_R1")
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PRIVATE\",\"metadata\":{\"title\":\"TEST-SUITE-CS-HIDDEN $CS\",$DRAFTABLE,\"collectionType\":3},\"parentIds\":[\"$CS_P\"]}"
+assert_status "Create a private collection inside it" "201"
+CS_H=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_H")
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PUBLIC\",\"metadata\":{\"title\":\"TEST-SUITE-CS-RH $CS\",$PUBLISHABLE,\"collectionType\":0},\"parentIds\":[\"$CS_H\"]}"
+assert_status "Create a public record inside the private collection" "201"
+CS_RH=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_RH")
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PUBLIC\",\"metadata\":{\"title\":\"TEST-SUITE-CS-SERIAL $CS\",$DRAFTABLE,\"collectionType\":4},\"parentIds\":[\"$CS_P\"]}"
+assert_status "Create a public serial inside it" "201"
+CS_S=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_S")
+
+http POST "$API/items" "$TOKEN_EDITOR" "{\"targetState\":\"RECORD\",\"visibilityStatus\":\"PUBLIC\",\"metadata\":{\"title\":\"TEST-SUITE-CS-ISSUE $CS\",$PUBLISHABLE,\"collectionType\":0,\"issue\":{\"number\":\"1\",\"date\":\"1905\"}},\"parentIds\":[\"$CS_S\"]}"
+assert_status "Create a public issue of the serial" "201"
+CS_I=$(json_field "['id']")
+CLEANUP_IDS+=("$CS_I")
+
+# Wait for pgsync: everything under P for staff, and the issue under S
+for _ in $(seq 1 20); do
+  http GET "$API/search?collection=$CS_P&limit=100" "$TOKEN_ADMIN"
+  CS_ALL=$(json_field "['total']")
+  http GET "$API/search?collection=$CS_S&limit=100" "$TOKEN_ADMIN"
+  if [ "$CS_ALL" = "5" ] && [ "$(json_field "['total']")" = "1" ]; then break; fi
+  sleep 1
+done
+
+CS_GOT="{h['id'] for h in d['hits']}"
+
+http GET "$API/search?collection=$CS_P&limit=100"
+assert_status "Anonymous may search inside a public collection" "200"
+assert_json_true "Anonymous: any depth, not the private collection or its record, not the issue" \
+  "$CS_GOT == {'$CS_C','$CS_R1','$CS_S'}"
+
+http GET "$API/search?collection=$CS_P&limit=100" "$TOKEN_ADMIN"
+assert_json_true "Admin: the private collection and its record too, still not the issue" \
+  "$CS_GOT == {'$CS_C','$CS_R1','$CS_H','$CS_RH','$CS_S'}"
+
+http GET "$API/search?collection=$CS_S&limit=100"
+assert_json_true "Inside the serial: its issue" "$CS_GOT == {'$CS_I'}"
+
+http GET "$API/search?collection=$CS_S&excludeSerialIssues=true&limit=100"
+assert_json_true "…also with excludeSerialIssues=true (ignored inside a collection; the catalog always sends it)" \
+  "$CS_GOT == {'$CS_I'}"
+
+http GET "$API/search?collection=$CS_P&collectionType=0&limit=100"
+assert_json_true "collection combines with the other filters (collectionType=0: records only)" "$CS_GOT == {'$CS_R1'}"
+
+# A unique word glued to the marker, so only this record can match q
+http GET "$API/search?collection=$CS_P&q=Rjedak$CS&limit=100"
+assert_json_true "collection combines with q" "$CS_GOT == {'$CS_R1'}"
+
+http GET "$API/search?collection=$CS_H&limit=100"
+assert_status "Anonymous: a collection they cannot see is a 404" "404"
+
+http GET "$API/search?collection=does-not-exist-$CS"
+assert_status "An unknown collection is a 404" "404"
+
+http GET "$API/search/$CS_H/children"
+assert_status "Anonymous: children of a collection they cannot see is a 404 (listed its public children before)" "404"
+
+http GET "$API/search/$CS_H/children" "$TOKEN_ADMIN"
+assert_json_true "Admin: children of the private collection" "$CS_GOT == {'$CS_RH'}"
+
+# ============================================================================
 # 6. TRANSITIONS (DRAFT <-> RECORD)
 # ============================================================================
 section "6. Transitions"
@@ -656,8 +749,11 @@ http PATCH "$API/items/$PARENT_ID" "$TOKEN_CATALOGUER" "{\"expectedVersion\":$PA
 assert_status "PATCH parent right after connect succeeds (no 409)" "200"
 
 # Verify children count via search (wait for PGSync → OpenSearch)
-sleep 5
-http GET "$API/search/$PARENT_ID/children" "$TOKEN_ADMIN"
+for _ in $(seq 1 20); do
+  http GET "$API/search/$PARENT_ID/children" "$TOKEN_ADMIN"
+  if [ "$HTTP_STATUS" = "200" ] && [ "$(json_field "['total']")" = "2" ]; then break; fi
+  sleep 1
+done
 assert_status "Get children endpoint works" "200"
 CHILDREN_TOTAL=$(json_field "['total']")
 if [ "$CHILDREN_TOTAL" = "2" ]; then
@@ -1253,9 +1349,9 @@ assert_status "Update non-existent item returns 404" "404"
 http DELETE "$API/items" "$TOKEN_ADMIN" '{"ids":["nonexistent-id-12345"]}'
 assert_status "Delete non-existent item returns 404" "404"
 
-# Children of non-existent parent
+# Children of non-existent parent: 404 since 2026-12-01 (the parent must exist and be visible)
 http GET "$API/search/nonexistent-id-12345/children" "$TOKEN_ADMIN"
-assert_status "Children of non-existent item" "200"
+assert_status "Children of non-existent item" "404"
 
 # Transition non-existent item
 http POST "$API/items/transition" "$TOKEN_ADMIN" '{"targetState":"RECORD","ids":["nonexistent-id-12345"]}'
@@ -3563,6 +3659,21 @@ if [ -n "$HTTP_BODY" ]; then
   assert_json_true "Live indices map metadata.issue.date as keyword" \
     "all(d[i]['mappings']['metadata.issue.date']['mapping']['date']['type'] == 'keyword' for i in ('records', 'drafts'))"
 fi
+
+# --- 19j: a primary collection needs only a title ----------------------------
+echo -e "\n  ${YELLOW}Primary collections...${NC}"
+
+http GET "$API/schema/v2/record"
+assert_json_true "Schema: every field but title, collectionType and summaryNote is hidden for a primary collection (last rule)" \
+  "all(f['rules'] and f['rules'][-1] == {'when': {'ref': 'collectionType', 'eq': 1}, 'set': {'visible': False}} for f in d['fields'] if f['key'] not in ('title', 'collectionType', 'summaryNote')) and not any(r['when'] == {'ref': 'collectionType', 'eq': 1} for f in d['fields'] if f['key'] in ('title', 'collectionType', 'summaryNote') for r in f['rules'])"
+
+http POST "$API/items" "$TOKEN_EDITOR" '{"targetState":"DRAFT","visibilityStatus":"PRIVATE","metadata":{"title":"TEST-SUITE-V2-PRIMARY","collectionType":1}}'
+assert_status "A primary collection saves as a draft with only a title (no material type)" "201"
+CLEANUP_IDS+=("$(json_field "['id']")")
+
+http POST "$API/items" "$TOKEN_EDITOR" '{"targetState":"DRAFT","visibilityStatus":"PRIVATE","metadata":{"title":"TEST-SUITE-V2-NOT-PRIMARY","collectionType":3}}'
+assert_status "An ordinary collection without a material type is still refused" "400"
+assert_json_true "…naming materialType as missing" "d['code'] == 'METADATA_VALIDATION_FAILED' and [m['path'] for m in d['items'][0]['missing']] == ['materialType']"
 
 # ============================================================================
 # CLEANUP

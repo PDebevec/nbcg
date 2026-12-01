@@ -76,10 +76,22 @@ const FOR_RECORD: Condition = { ref: 'targetState', eq: 'RECORD' };
 
 /**
  * v1's `levels: ['main']`. An issue of a serial takes these from its parent;
- * children of other collections keep them. Always the LAST rule of a field, so
- * it wins over the material-type rules.
+ * children of other collections keep them. Always the last hand-written rule of
+ * a field, so it wins over the material-type rules (`HIDE_FOR_PRIMARY` follows
+ * it; both only hide).
  */
 const HIDE_UNDER_SERIAL: Rule = { when: UNDER_SERIAL, set: { visible: false } };
+
+/**
+ * A primary collection (`collectionType` 1) is a top-level group on the home
+ * page: a name, a description and an image (a `THUMBNAIL` file). Every other
+ * field is hidden for it, and a hidden field is never required, so a title is
+ * all it needs, as a draft or to publish. Added as the LAST rule of every field
+ * outside `PRIMARY_COLLECTION_FIELDS` (below the list), so it wins over every
+ * other rule.
+ */
+const HIDE_FOR_PRIMARY: Rule = { when: { ref: 'collectionType', eq: 1 }, set: { visible: false } };
+const PRIMARY_COLLECTION_FIELDS = new Set(['title', 'collectionType', 'summaryNote']);
 
 const unit = (code: string): Unit => {
   const v = vocabularyValue('extentUnit', code);
@@ -88,7 +100,7 @@ const unit = (code: string): Unit => {
 
 // ─── the list ───────────────────────────────────────────────────────────────
 
-export const RECORD_FIELD_SPECS: FieldSpec[] = [
+const FIELD_SPECS: FieldSpec[] = [
   // ── basic ──
   { key: 'title', type: 'string', group: 'basic', required: true, parentInheritable: true },
   {
@@ -272,3 +284,8 @@ export const RECORD_FIELD_SPECS: FieldSpec[] = [
     objectShape: [{ key: 'url', type: 'string', required: true }],
   },
 ];
+
+/** The list, with `HIDE_FOR_PRIMARY` as the last rule of every field a primary collection does not use. */
+export const RECORD_FIELD_SPECS: FieldSpec[] = FIELD_SPECS.map((spec) =>
+  PRIMARY_COLLECTION_FIELDS.has(spec.key) ? spec : { ...spec, rules: [...(spec.rules ?? []), HIDE_FOR_PRIMARY] },
+);

@@ -112,6 +112,17 @@ Users `admin`, `editor`, `cataloguer`, `reader` (password = username) — see
   existing fixtures do.
 - Some §16/§18 tests need the user directory synced first (`POST
   /api/users/sync`), otherwise they SKIP.
+- **`backend/scripts/bench-collection-search.py all`** is the load test for
+  `?collection=`. It:
+  - seeds 50,000 parent/child records (`--total`) straight into Postgres;
+  - waits for pgsync;
+  - checks each collection total against the rules, then times the searches;
+  - deletes everything again (`--keep` leaves the data in place).
+
+  It writes only ids starting with `bench-`, and `clean` removes them. It
+  needs the stack and the API running. During the seed it switches off
+  `trg_item_relations_children_count`, inside the same transaction, and
+  writes the child counts itself.
 
 ## Metadata schema v2 — changing fields or rules
 

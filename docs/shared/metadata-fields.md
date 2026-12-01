@@ -16,6 +16,12 @@ Legend: ✅ already in SEARCH_FIELDS · 🔍 good search candidate · — not us
 > `electronicLocation` entry; a **record** also needs the publish fields below
 > where they apply — `extent`, `cartographicMathematicalData` (maps),
 > `issue.number` + `issue.date` (an issue of a serial).
+>
+> **Primary collection (`collectionType` 1, since 2026-12-01):** every field
+> except `title`, `collectionType` and `summaryNote` (its description) is
+> hidden, so a title is all it needs, as a draft or to publish. Its image is a
+> file with role `THUMBNAIL`. The web editor folds the hidden fields into
+> "Other fields"; values already there are kept.
 
 ---
 

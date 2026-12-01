@@ -1,4 +1,5 @@
 import { METADATA_VALIDATORS } from '../../../core/types/metadata.types';
+import { buildContext, evaluateAll } from '../rules/evaluate';
 import { SchemaService } from '../schema.service';
 import { buildRecordSchemaV2 } from './build-schema';
 import type { FieldSpec } from './record-fields';
@@ -217,5 +218,18 @@ describe('schema v2 shape', () => {
       expect({ key: f.key, en: Boolean(f.label.en), cnr: Boolean(f.label.cnr) }).toEqual({ key: f.key, en: true, cnr: true });
     }
     for (const g of schema.groups) expect(g.label.en && g.label.cnr).toBeTruthy();
+  });
+
+  it('shows a primary collection only its name, collection type and description', () => {
+    const visibleFor = (metadata: Record<string, unknown>) => {
+      const states = evaluateAll(schema, buildContext(metadata, [], 'DRAFT', 'RECORD'));
+      return schema.fields.filter((f) => states[f.key].visible).map((f) => f.key);
+    };
+    const BOOK = { code: 'am', en: 'Book', cnr: 'Knjiga' };
+    expect(visibleFor({ collectionType: 1, materialType: BOOK })).toEqual(['title', 'collectionType', 'summaryNote']);
+    // An ordinary collection keeps its fields.
+    expect(visibleFor({ collectionType: 3, materialType: BOOK })).toEqual(
+      expect.arrayContaining(['title', 'collectionType', 'materialType', 'authors', 'summaryNote', 'notes']),
+    );
   });
 });
