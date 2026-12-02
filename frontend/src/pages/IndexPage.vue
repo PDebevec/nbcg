@@ -100,8 +100,8 @@
       </div>
     </section>
 
-    <!-- THEMES: static placeholders until curated collections exist -->
-    <section class="home__section site-container" aria-labelledby="themes-h">
+    <!-- THEMES: the published, public primary collections (collectionType 1) -->
+    <section v-if="themes.length" class="home__section site-container" aria-labelledby="themes-h">
       <div class="sec-head">
         <div>
           <div class="sec-head__eyebrow">{{ t('index.curatedKicker') }}</div>
@@ -112,24 +112,27 @@
 
       <div class="mosaic">
         <router-link
-          v-for="theme in THEMES"
-          :key="theme.key"
-          to="/catalog"
+          v-for="theme in themes"
+          :key="theme.id"
+          :to="{ path: '/catalog', query: { collection: theme.id } }"
           class="mosaic__tile"
           :class="[`mosaic__tile--${theme.size}`, { 'mosaic__tile--image': theme.image }]"
           :style="theme.image ? undefined : { background: theme.color }"
         >
           <img v-if="theme.image" :src="theme.image" alt="" class="mosaic__img" />
           <span v-if="theme.image" class="mosaic__plate" :class="{ 'mosaic__plate--lg': theme.size === 'large' }">
-            <span v-if="theme.size === 'large'" class="mosaic__badge">{{ t('index.mostVisited') }}</span>
-            <span class="mosaic__name">{{ t(`index.thematic.${theme.key}.title`) }}</span>
+            <span class="mosaic__name">{{ theme.title }}</span>
+            <span v-if="theme.count" class="mosaic__count">{{ t('index.records', theme.count) }}</span>
           </span>
           <template v-else>
             <span class="mosaic__body">
-              <span class="mosaic__name">{{ t(`index.thematic.${theme.key}.title`) }}</span>
-              <span v-if="theme.size === 'wide'" class="mosaic__desc">{{ t(`index.thematic.${theme.key}.description`) }}</span>
+              <span class="mosaic__name">{{ theme.title }}</span>
+              <span v-if="theme.description && theme.size !== 'small'" class="mosaic__desc">{{ theme.description }}</span>
             </span>
-            <span class="mosaic__foot"><q-icon name="o_arrow_forward" size="16px" /></span>
+            <span class="mosaic__foot">
+              <span v-if="theme.count" class="mosaic__count">{{ t('index.records', theme.count) }}</span>
+              <q-icon name="o_arrow_forward" size="16px" />
+            </span>
           </template>
         </router-link>
       </div>
@@ -286,23 +289,90 @@ function formatCount(n: number): string {
   return new Intl.NumberFormat(locale.value === 'me' ? 'sr-Latn' : 'en-US').format(n);
 }
 
-// ── Themes (static placeholders) ───────────────────────────────────────────
+// ── Themes: primary collections ────────────────────────────────────────────
+// The library adds and renames them in the admin; anonymous searches return
+// only published, public ones. docs/frontend/plans/primary-collections.md
+type ThemeSize = 'large' | 'wide' | 'small' | 'full';
+
 interface Theme {
-  key: string;
-  size: 'large' | 'wide' | 'small';
-  image?: string;
-  color?: string;
+  id: string;
+  title: string;
+  description: string;
+  image: string | undefined;
+  size: ThemeSize;
+  /** Background when the collection has no image, picked by position */
+  color: string;
+  /** Records inside, at any depth; null until loaded */
+  count: number | null;
 }
 
-const THEMES: Theme[] = [
-  { key: 'oldRareBooks', size: 'large', image: 'https://picsum.photos/seed/nbcg-old-rare-books/900/640' },
-  { key: 'montenegrinPress', size: 'wide', color: '#1F2A52' },
-  { key: 'cetinjeHeritage', size: 'small', image: 'https://picsum.photos/seed/nbcg-cetinje-heritage/480/360' },
-  { key: 'cartography', size: 'small', color: '#8A4A1C' },
-  { key: 'artAndPosters', size: 'small', color: '#2F4F36' },
-  { key: 'folkHeritage', size: 'small', image: 'https://picsum.photos/seed/nbcg-folk-heritage/480/360' },
-  { key: 'njegos', size: 'wide', color: '#3A362E' },
-];
+const THEME_COLORS = ['#1F2A52', '#8A4A1C', '#2F4F36', '#3A362E'];
+const THEME_FIELDS = [
+  'metadata.title',
+  'metadata.summaryNote',
+  'file_attachments.id',
+  'file_attachments.fileType',
+  'file_attachments.role',
+].join(',');
+
+const themes = ref<Theme[]>([]);
+
+/**
+ * Tile sizes for any number of themes, so every row of the 4-column mosaic is
+ * full. It opens with the block the design had for 7 (a 2×2 tile, a wide one
+ * beside it, two small under that), then rows of three (one wide, two small,
+ * the wide one swapping sides), and ends with two wide, four small or one
+ * full-width tile for what is left. 7 themes give the original layout.
+ */
+function themeSizes(n: number): ThemeSize[] {
+  const sizes: ThemeSize[] = [];
+  let rest = n;
+  // The opening block, unless it would leave a single tile with a 2- or 3-tile row (5)
+  if (rest >= 4 && rest !== 5) {
+    sizes.push('large', 'wide', 'small', 'small');
+    rest -= 4;
+  }
+  // Rows of three; with 4 left (or 1 left over), finish with four small
+  let row = 0;
+  while (rest >= 3 && rest !== 4) {
+    sizes.push(...(row % 2 === 0 ? (['small', 'small', 'wide'] as const) : (['wide', 'small', 'small'] as const)));
+    rest -= 3;
+    row += 1;
+  }
+  if (rest === 4) sizes.push('small', 'small', 'small', 'small');
+  else if (rest === 2) sizes.push('wide', 'wide');
+  else if (rest === 1) sizes.push('full');
+  return sizes;
+}
+
+async function loadThemes() {
+  const { hits } = await searchItems({ type: 'records', collectionType: '1', limit: 50, fields: THEME_FIELDS });
+  // No order field yet: by name
+  const sorted = [...hits].sort((a, b) =>
+    a.source.metadata.title.localeCompare(b.source.metadata.title, locale.value === 'me' ? 'sr-Latn' : 'en'),
+  );
+  const sizes = themeSizes(sorted.length);
+  themes.value = sorted.map((hit, i) => ({
+    id: hit.id,
+    title: hit.source.metadata.title,
+    description: hit.source.metadata.summaryNote ?? '',
+    image: coverUrl(hit),
+    size: sizes[i] ?? 'small',
+    color: THEME_COLORS[i % THEME_COLORS.length]!,
+    count: null,
+  }));
+  // One small request per tile, in parallel; a failed count just stays hidden
+  await Promise.all(
+    themes.value.map(async (theme) => {
+      try {
+        const { total } = await searchItems({ type: 'records', collection: theme.id, limit: 1, fields: 'id' });
+        theme.count = total;
+      } catch {
+        theme.count = null;
+      }
+    }),
+  );
+}
 
 // ── Recently added ─────────────────────────────────────────────────────────
 const newestItems = ref<SearchHit[]>([]);
@@ -330,6 +400,7 @@ onMounted(() => {
           'metadata.publication.publisher',
           'file_attachments.id',
           'file_attachments.fileType',
+          'file_attachments.role',
         ].join(','),
       });
       newestItems.value = result.hits;
@@ -344,6 +415,13 @@ onMounted(() => {
       typeCounts.value = Object.fromEntries(suggestions.map((s) => [s.value.en, s.count]));
     } catch {
       typeCounts.value = null;
+    }
+  })();
+  void (async () => {
+    try {
+      await loadThemes();
+    } catch {
+      themes.value = [];
     }
   })();
 });
@@ -597,10 +675,12 @@ onMounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr))
 
 // ── Theme mosaic ───────────────────────────────────────────────────────────
+// Tile sizes come from themeSizes(), which keeps every row full.
 .mosaic
   display: grid
   grid-template-columns: repeat(4, minmax(0, 1fr))
   grid-auto-rows: 186px
+  grid-auto-flow: dense
   gap: 16px
 
 .mosaic__tile
@@ -619,6 +699,9 @@ onMounted(() => {
     grid-row: span 2
   &--wide
     grid-column: span 2
+    padding: 26px 28px
+  &--full
+    grid-column: 1 / -1
     padding: 26px 28px
   &--image
     justify-content: flex-end
@@ -648,44 +731,49 @@ onMounted(() => {
     .mosaic__name
       font-size: 34px
 
-.mosaic__badge
-  font-size: 12px
-  font-weight: 700
-  letter-spacing: 0.08em
-  text-transform: uppercase
-  color: $gold
-
 .mosaic__name
   font-family: $serif
   font-size: 21px
   font-weight: 600
   line-height: 1.15
 
-.mosaic__tile--wide .mosaic__name
+.mosaic__tile--wide .mosaic__name,
+.mosaic__tile--full .mosaic__name,
+.mosaic__tile--large .mosaic__body .mosaic__name
   font-size: 28px
 
 .mosaic__body
   display: flex
   flex-direction: column
   gap: 8px
+  min-height: 0
 
 .mosaic__desc
-  max-width: 460px
-  font-size: 14.5px
+  font-size: 14px
   line-height: 1.5
   color: rgba(white, 0.82)
+  overflow: hidden
+  display: -webkit-box
+  -webkit-line-clamp: 3
+  -webkit-box-orient: vertical
+
+.mosaic__count
+  font-size: 13px
+  color: rgba(white, 0.85)
 
 .mosaic__foot
   display: flex
-  justify-content: flex-end
+  align-items: center
+  justify-content: space-between
+  gap: 12px
   color: rgba(white, 0.85)
+  :deep(.q-icon)
+    margin-left: auto
 
 @media (max-width: 1023px)
   .mosaic
     grid-template-columns: repeat(2, minmax(0, 1fr))
     grid-auto-rows: 170px
-  .mosaic__tile--large
-    grid-row: span 2
   .mosaic__plate--lg .mosaic__name
     font-size: 26px
 
@@ -693,11 +781,9 @@ onMounted(() => {
   .mosaic
     grid-template-columns: 1fr
     grid-auto-rows: 150px
-  .mosaic__tile--large,
-  .mosaic__tile--wide
-    grid-column: span 1
+  .mosaic__tile--wide,
   .mosaic__tile--large
-    grid-row: span 2
+    grid-column: span 1
 
 // ── Recently added ─────────────────────────────────────────────────────────
 .newest

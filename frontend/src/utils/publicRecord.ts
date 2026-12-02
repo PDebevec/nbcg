@@ -32,9 +32,14 @@ export function creatorLine(hit: SearchHit): string {
   return [m.publication?.place, m.publication?.publisher].filter(Boolean).join(': ');
 }
 
-/** URL of the first image attachment, or undefined when the item has no cover. */
+/**
+ * URL of the cover: the `THUMBNAIL` file if the item has one, else the first
+ * image, else undefined. Callers that project `fields` must include
+ * `file_attachments.role` for the thumbnail to count.
+ */
 export function coverUrl(hit: SearchHit): string | undefined {
-  const img = hit.source.file_attachments?.find((f) => f.fileType === 'IMAGE');
+  const files = hit.source.file_attachments ?? [];
+  const img = files.find((f) => f.role === 'THUMBNAIL') ?? files.find((f) => f.fileType === 'IMAGE');
   return img ? `/api/files/${img.id}/download` : undefined;
 }
 

@@ -45,12 +45,28 @@
         <nav class="cat-crumb" :aria-label="t('nav.breadcrumb')">
           <router-link to="/" class="cat-crumb__link">{{ t('nav.home') }}</router-link>
           <span aria-hidden="true">/</span>
-          <span class="cat-crumb__current">{{ t('catalog.title') }}</span>
+          <template v-if="collectionHit">
+            <router-link to="/catalog" class="cat-crumb__link">{{ t('catalog.title') }}</router-link>
+            <span aria-hidden="true">/</span>
+            <span class="cat-crumb__current">{{ collectionHit.source.metadata.title }}</span>
+          </template>
+          <span v-else class="cat-crumb__current">{{ t('catalog.title') }}</span>
         </nav>
 
         <div class="cat-head">
           <div class="cat-head__text">
-            <h1 id="results-h" class="cat-head__title">{{ t('catalog.title') }}</h1>
+            <!-- With ?collection= the page is that collection's page: its name, description and image -->
+            <div v-if="collectionHit" class="cat-coll">
+              <img v-if="coverUrl(collectionHit)" :src="coverUrl(collectionHit)" alt="" class="cat-coll__img" />
+              <div class="cat-coll__text">
+                <div class="cat-coll__eyebrow">{{ t('catalog.collectionKicker') }}</div>
+                <h1 id="results-h" class="cat-head__title">{{ collectionHit.source.metadata.title }}</h1>
+                <p v-if="collectionHit.source.metadata.summaryNote" class="cat-coll__summary">
+                  {{ collectionHit.source.metadata.summaryNote }}
+                </p>
+              </div>
+            </div>
+            <h1 v-else id="results-h" class="cat-head__title">{{ t('catalog.title') }}</h1>
             <div class="cat-head__summary">
               <q-spinner v-if="loading" size="14px" color="primary" class="q-mr-xs" />
               <strong>{{ t('catalog.results', total) }}</strong>
@@ -116,8 +132,16 @@
           <q-btn flat dense no-caps :label="t('catalog.clearAll')" class="cat-chips__clear" @click="clearAll" />
         </div>
 
+        <!-- The collection is gone or not public -->
+        <div v-if="collectionMissing" class="cat-empty">
+          <q-icon name="o_folder_off" size="36px" class="cat-empty__icon" />
+          <div class="cat-empty__title">{{ t('catalog.collectionMissing') }}</div>
+          <div class="cat-empty__hint">{{ t('catalog.collectionMissingHint') }}</div>
+          <q-btn outline no-caps color="primary" :label="t('index.openCatalog')" class="q-mt-md" @click="patch({ collection: '' })" />
+        </div>
+
         <!-- Grid or list -->
-        <div v-if="!loading && items.length === 0" class="cat-empty">
+        <div v-else-if="!loading && items.length === 0" class="cat-empty">
           <q-icon name="o_search_off" size="36px" class="cat-empty__icon" />
           <div class="cat-empty__title">{{ t('catalog.empty') }}</div>
           <div class="cat-empty__hint">{{ t('catalog.emptyHint') }}</div>
@@ -204,7 +228,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
-import { searchItems, suggestValues, type ResolvedCode, type SearchHit } from 'src/api/search';
+import { getItem, searchItems, suggestValues, type ResolvedCode, type SearchHit } from 'src/api/search';
+import { apiErrorStatus } from 'src/api/errors';
 import { useCodeLabel } from 'src/composables/useCodeLabel';
 import { useExtentLabel } from 'src/composables/useExtentLabel';
 import { ERAS } from 'src/utils/eras';
@@ -265,6 +290,11 @@ const pages = ref(1);
 const loading = ref(false);
 let requestId = 0;
 
+/** The collection named by ?collection=, shown as the page's header */
+const collectionHit = ref<SearchHit | null>(null);
+/** The collection does not exist or the visitor cannot see it (404) */
+const collectionMissing = ref(false);
+
 const LIST_FIELDS = [
   'metadata.title',
   'metadata.firstResponsibility',
@@ -275,6 +305,7 @@ const LIST_FIELDS = [
   'metadata.extent',
   'file_attachments.id',
   'file_attachments.fileType',
+  'file_attachments.role',
 ].join(',');
 
 async function fetchItems() {
@@ -289,7 +320,9 @@ async function fetchItems() {
       fields: LIST_FIELDS,
       sort: q.sort,
       // A journal's issues are reached through the journal, not listed one by one
+      // (the backend ignores this while `collection` is set: its walk decides)
       excludeSerialIssues: true,
+      ...(q.collection ? { collection: q.collection } : {}),
       // The checkbox switches the text from the metadata to the scanned text
       ...(q.q ? (q.fullText ? { fullText: q.q } : { q: q.q }) : {}),
       ...(q.title ? { title: q.title } : {}),
@@ -305,17 +338,35 @@ async function fetchItems() {
     items.value = result.hits;
     total.value = result.total;
     pages.value = Math.max(1, result.pages);
-  } catch {
+  } catch (err) {
     if (id !== requestId) return;
     items.value = [];
     total.value = 0;
     pages.value = 1;
+    if (q.collection && apiErrorStatus(err) === 404) collectionMissing.value = true;
   } finally {
     if (id === requestId) loading.value = false;
   }
 }
 
 watch(() => route.query, () => void fetchItems(), { immediate: true });
+
+// ── Inside a collection (?collection=, a theme tile on the home page) ──────
+watch(
+  () => query.value.collection,
+  async (collectionId) => {
+    collectionHit.value = null;
+    collectionMissing.value = false;
+    if (!collectionId) return;
+    try {
+      const hit = await getItem(collectionId);
+      if (query.value.collection === collectionId) collectionHit.value = hit;
+    } catch (err) {
+      if (query.value.collection === collectionId && apiErrorStatus(err) === 404) collectionMissing.value = true;
+    }
+  },
+  { immediate: true },
+);
 
 const rangeFrom = computed(() => (query.value.page - 1) * PAGE_SIZE + 1);
 const rangeTo = computed(() => Math.min(query.value.page * PAGE_SIZE, total.value));
@@ -383,6 +434,13 @@ interface Chip {
 const activeChips = computed<Chip[]>(() => {
   const q = query.value;
   const chips: Chip[] = [];
+  if (q.collection) {
+    chips.push({
+      key: 'inCollection',
+      label: t('catalog.chipCollection', { v: collectionHit.value?.source.metadata.title ?? '…' }),
+      remove: () => patch({ collection: '' }),
+    });
+  }
   if (q.q) chips.push({ key: 'q', label: t('catalog.chipSearch', { q: q.q }), remove: () => patch({ q: '', fullText: false }) });
   if (q.title) chips.push({ key: 'title', label: t('catalog.chipTitle', { v: q.title }), remove: () => patch({ title: '' }) });
   if (q.author) chips.push({ key: 'author', label: t('catalog.chipAuthor', { v: q.author }), remove: () => patch({ author: '' }) });
@@ -542,9 +600,50 @@ const activeChips = computed<Chip[]>(() => {
   flex-wrap: wrap
 
 .cat-head__text
+  flex: 1 1 420px
+  min-width: 0
   display: flex
   flex-direction: column
   gap: 6px
+
+// ── Collection header (?collection=) ───────────────────────────────────────
+.cat-coll
+  display: flex
+  align-items: flex-start
+  gap: 20px
+
+.cat-coll__img
+  width: 112px
+  height: 112px
+  flex-shrink: 0
+  object-fit: cover
+  border-radius: $radius
+  border: 1px solid $divider
+
+.cat-coll__text
+  display: flex
+  flex-direction: column
+  gap: 6px
+  min-width: 0
+
+.cat-coll__eyebrow
+  font-size: 12px
+  font-weight: 600
+  letter-spacing: 0.1em
+  text-transform: uppercase
+  color: $eyebrow
+
+.cat-coll__summary
+  margin: 2px 0 4px
+  max-width: 720px
+  font-size: 15.5px
+  line-height: 1.55
+  color: #3A362E
+
+@media (max-width: 599px)
+  .cat-coll__img
+    width: 72px
+    height: 72px
 
 .cat-head__title
   margin: 0

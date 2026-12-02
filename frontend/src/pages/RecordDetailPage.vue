@@ -357,6 +357,7 @@ const RELATED_FIELDS = [
   'metadata.publication.publisher',
   'file_attachments.id',
   'file_attachments.fileType',
+  'file_attachments.role',
 ].join(',');
 
 async function load(id: string) {

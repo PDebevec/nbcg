@@ -16,6 +16,8 @@ export interface CatalogQuery {
   language: string[];
   /** `` (any), `>0` (collections only) or `0` (single items only) */
   collectionType: string;
+  /** Id of a collection: only what is inside it, at any depth (a theme tile on the home page) */
+  collection: string;
   yearFrom: string;
   yearTo: string;
   sort: 'relevance' | 'newest';
@@ -31,6 +33,7 @@ export const EMPTY_CATALOG_QUERY: CatalogQuery = {
   materialType: [],
   language: [],
   collectionType: '',
+  collection: '',
   yearFrom: '',
   yearTo: '',
   sort: 'relevance',
@@ -60,6 +63,7 @@ export function parseCatalogQuery(query: LocationQuery): CatalogQuery {
     materialType: list(query, 'materialType'),
     language: list(query, 'language'),
     collectionType: str(query, 'collectionType'),
+    collection: str(query, 'collection'),
     yearFrom: str(query, 'yearFrom'),
     yearTo: str(query, 'yearTo'),
     sort: str(query, 'sort') === 'newest' ? 'newest' : 'relevance',
@@ -78,6 +82,7 @@ export function toRouteQuery(q: CatalogQuery): LocationQueryRaw {
   if (q.materialType.length) out.materialType = q.materialType.join(',');
   if (q.language.length) out.language = q.language.join(',');
   if (q.collectionType) out.collectionType = q.collectionType;
+  if (q.collection) out.collection = q.collection;
   if (q.yearFrom) out.yearFrom = q.yearFrom;
   if (q.yearTo) out.yearTo = q.yearTo;
   if (q.sort === 'newest') out.sort = 'newest';
@@ -95,6 +100,7 @@ export function hasCatalogFilters(q: CatalogQuery): boolean {
       q.materialType.length ||
       q.language.length ||
       q.collectionType ||
+      q.collection ||
       q.yearFrom ||
       q.yearTo,
   );

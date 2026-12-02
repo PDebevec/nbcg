@@ -44,8 +44,7 @@ export default {
     openCatalog: 'Otvori cijeli katalog',
     records: 'nema zapisa | {count} zapis | {count} zapisa',
     curatedKicker: 'Izbor',
-    thematicLead: 'Sedam kolekcija koje su sastavili naši bibliotekari — dobro mjesto za početak ako ne znate šta tražiti.',
-    mostVisited: 'Najposjećenije',
+    thematicLead: 'Zbirke koje su sastavili naši bibliotekari — dobro mjesto za početak ako ne znate šta tražiti.',
     newKicker: 'Novo',
     seeAllNew: 'Pogledaj sve novo',
     aboutShort1:
@@ -74,36 +73,6 @@ export default {
     },
     thematicTitle: 'Pretraga po temama',
     newestTitle: 'Nedavno dodato',
-    thematic: {
-      oldRareBooks: {
-        title: 'Stare i rijetke knjige',
-        description: 'Izbor najvrednijih i najstarijih naslova iz fonda Nacionalne biblioteke.',
-      },
-      montenegrinPress: {
-        title: 'Crnogorska periodika',
-        description: 'Istorijske novine i časopisi štampani na teritoriji Crne Gore.',
-      },
-      cetinjeHeritage: {
-        title: 'Cetinjska baština',
-        description: 'Građa vezana za istoriju i kulturu prijestonice Cetinje.',
-      },
-      cartography: {
-        title: 'Kartografska baština',
-        description: 'Istorijske karte i planovi crnogorskih gradova i teritorija.',
-      },
-      artAndPosters: {
-        title: 'Umjetnost i plakati',
-        description: 'Likovna građa, plakati i promotivni materijali iz fonda biblioteke.',
-      },
-      folkHeritage: {
-        title: 'Narodno stvaralaštvo',
-        description: 'Zapisi i publikacije o crnogorskoj tradiciji i narodnom stvaralaštvu.',
-      },
-      njegos: {
-        title: 'Njegoš i njegovo doba',
-        description: 'Djela Petra II Petrovića Njegoša i građa o njegovom životu i epohi.',
-      },
-    },
     aboutKicker: 'O nama',
     aboutTitle: 'O Digitalnoj biblioteci Crne Gore',
     aboutP1:
@@ -278,6 +247,10 @@ export default {
     chipAuthor: 'Autor: {v}',
     chipPublisher: 'Izdavač: {v}',
     chipPeriod: 'Period: {v}',
+    chipCollection: 'U zbirci: {v}',
+    collectionKicker: 'Zbirka',
+    collectionMissing: 'Ova zbirka ne postoji ili nije javno dostupna.',
+    collectionMissingHint: 'Možda je uklonjena ili još nije objavljena.',
     remove: 'Ukloni {label}',
     notScanned: 'Još nije skenirano',
     units: {

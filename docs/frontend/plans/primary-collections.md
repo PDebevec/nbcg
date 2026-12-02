@@ -1,6 +1,6 @@
 # Primary collections on the home page + search inside a collection — web
 
-## Status: TODO · backend ready on dev 2026-12-01 · W2 waits on the library
+## Status: W1 + W3 done 2026-12-02 · W2 dropped (the library said no) · W4 not started
 
 Backend side, design and measurements:
 [backend/plans/collection-search.md](../../backend/plans/collection-search.md).
@@ -30,9 +30,11 @@ collection.
   `summaryNote`, which is the description. The editor already follows the
   schema, so there is **no editor work**: the editor shows title, collection
   type, visibility and description, and the rest folds into "Other fields".
-- **The tile image** is any image uploaded to the collection, the same rule as
-  everywhere else: `coverUrl()` in `utils/publicRecord.ts` takes the first
-  `IMAGE` attachment.
+- **The tile image** follows the same rule as every cover: `coverUrl()` in
+  `utils/publicRecord.ts` takes the file with role `THUMBNAIL`, else the first
+  `IMAGE` attachment, else the tile gets a colour. Requests that project
+  `fields` must include `file_attachments.role`. The web admin does not set a
+  role on upload yet (every file is `SOURCE`), so today the first image wins.
 - A primary collection appears on the public home page only when it is
   **published (RECORD) and `PUBLIC`**. Anonymous searches see nothing else.
 
@@ -120,13 +122,12 @@ What that means for the web:
 - **Keep** `index.thematicTitle` / `thematicLead`. The lead currently says
   "Sedam kolekcija …" (seven); make it not name a number.
 
-### W2 — Remove the material-type tiles (waits on the library)
+### W2 — Remove the material-type tiles: dropped
 
-The proposal to the library was to drop the "Pretraga po kolekcijama"
-section: `COLLECTIONS` in `IndexPage.vue`, the Knjige / Novine / Časopisi …
-tiles that link to `?materialType=`. Only the primary-collection tiles would
-stay. Searching by material type remains in the hero's type select and the
-catalog filters. **Do not remove it until the library confirms.**
+The proposal was to drop the "Pretraga po kolekcijama" section (`COLLECTIONS`
+in `IndexPage.vue`). The library answered (2026-12) that they keep the current
+layout: **the material-type tiles stay.** They also declined rule C (every
+published item needs a parent collection).
 
 ### W3 — `collection` in the catalog
 
@@ -161,15 +162,38 @@ catalog filters. **Do not remove it until the library confirms.**
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | Tile order | By title for now. If the library wants to order the tiles by hand, the backend adds an order field. Ask them once they have created their collections |
-| D2 | A count on each tile ("1.234 zapisa") | Yes, it is cheap (see the timings); hide it when it is 0 or while loading |
-| D3 | The section title ("Pretraga po temama") | Keep it until the library answers; they were told it can be renamed, e.g. to "Zbirke" |
+| D2 | A count on each tile ("1.234 zapisa") | **Done:** shown; hidden when 0, while loading, or when the count request fails |
+| D3 | The section title ("Pretraga po temama") | **Kept.** The library's answer reads as "keep the current layout"; confirm with them if the rename comes up again |
+| D4 | The tile image | **Decided 2026-12-02:** role `THUMBNAIL`, else the first image, else a colour (see above) |
+
+## What was built (2026-12-02)
+
+- `IndexPage.vue`: the theme section loads the primary collections, sorts them
+  by title, and lays them out as the design's mosaic for any number:
+  `themeSizes()` opens with a 2×2 tile, a wide one and two small ones, then
+  rows of one wide and two small (the wide one swapping sides), and ends with
+  two wide, four small or one full-width tile, so every row is full; 7 themes
+  give the original layout. A tile shows the image with a name plate, or a
+  colour with the name, the description (not on small tiles, 3 lines) and
+  the count. The section is hidden when there
+  are none. `THEMES`, `index.thematic.*`, `index.mostVisited` and the
+  `picsum.photos` URLs are gone; the lead no longer says "seven".
+- `CatalogPage.vue` + `utils/catalogQuery.ts`: `?collection=<id>` is part of
+  the catalogue state and is sent with every search. With it set, the
+  breadcrumb and the header show the collection (eyebrow, title,
+  `summaryNote`, cover), a removable "U zbirci: …" chip clears it, and a 404
+  from `getItem` or the search shows "Ova zbirka ne postoji ili nije javno
+  dostupna" with a link back to the whole catalogue.
+- `utils/publicRecord.ts`: `coverUrl()` prefers the `THUMBNAIL` file;
+  `file_attachments.role` added to every public `fields` list that feeds it.
 
 ## Impact on the other side
 
 | Web change | Needs from backend | Status there |
 |---|---|---|
-| W1 tiles | `collectionType=1` filter, `fields=` projection, `collection=` for counts | ready on dev |
-| W2 drop material-type tiles | nothing | — |
-| W3 catalog param + header | `?collection=`, `GET /search/:id` | ready on dev |
+| W1 tiles | `collectionType=1` filter, `fields=` projection, `collection=` for counts | done |
+| W2 drop material-type tiles | nothing | dropped |
+| W3 catalog param + header | `?collection=`, `GET /search/:id` | done |
 | W4 facet / search box | same calls | ready on dev |
-| — | rule C (every published item needs a parent collection), if the library agrees, adds a new save-check error in the publish dialog | not built; waits on the library |
+| — | rule C (every published item needs a parent collection) | declined by the library; not to be built |
+| — | setting `role: THUMBNAIL` from the web admin (a "use as cover" action) | not built; the backend accepts `role` on upload already |

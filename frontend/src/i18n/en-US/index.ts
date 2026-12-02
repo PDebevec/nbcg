@@ -44,8 +44,7 @@ export default {
     openCatalog: 'Open the full catalogue',
     records: 'no records | {count} record | {count} records',
     curatedKicker: 'Curated',
-    thematicLead: 'Seven collections our librarians put together, a good place to start if you do not know what to search for.',
-    mostVisited: 'Most visited',
+    thematicLead: 'Collections our librarians put together, a good place to start if you do not know what to search for.',
     newKicker: 'New',
     seeAllNew: 'See everything new',
     aboutShort1:
@@ -74,36 +73,6 @@ export default {
     },
     thematicTitle: 'Search by theme',
     newestTitle: 'Recently added',
-    thematic: {
-      oldRareBooks: {
-        title: 'Old and rare books',
-        description: 'A selection of the most valuable and oldest titles from the National Library collection.',
-      },
-      montenegrinPress: {
-        title: 'Montenegrin periodicals',
-        description: 'Historical newspapers and magazines printed in Montenegro.',
-      },
-      cetinjeHeritage: {
-        title: 'Cetinje heritage',
-        description: 'Material related to the history and culture of the capital, Cetinje.',
-      },
-      cartography: {
-        title: 'Cartographic heritage',
-        description: 'Historical maps and plans of Montenegrin towns and territories.',
-      },
-      artAndPosters: {
-        title: 'Art and posters',
-        description: 'Visual material, posters and promotional items from the library collection.',
-      },
-      folkHeritage: {
-        title: 'Folk heritage',
-        description: 'Records and publications on Montenegrin tradition and folk creativity.',
-      },
-      njegos: {
-        title: 'Njegoš and his time',
-        description: 'Works by Petar II Petrović-Njegoš and material about his life and era.',
-      },
-    },
     aboutKicker: 'About us',
     aboutTitle: 'About the Digital Library of Montenegro',
     aboutP1:
@@ -278,6 +247,10 @@ export default {
     chipAuthor: 'Author: {v}',
     chipPublisher: 'Publisher: {v}',
     chipPeriod: 'Period: {v}',
+    chipCollection: 'In collection: {v}',
+    collectionKicker: 'Collection',
+    collectionMissing: 'This collection does not exist or is not public.',
+    collectionMissingHint: 'It may have been removed or not published yet.',
     remove: 'Remove {label}',
     notScanned: 'Not yet scanned',
     units: {

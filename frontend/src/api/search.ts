@@ -162,6 +162,8 @@ export type TextExtractionStatus = 'NOT_EXTRACTED' | 'EXTRACTED' | 'GARBAGE' | '
 export interface FileAttachment {
   id: string;
   fileType: 'IMAGE' | 'PDF' | 'UNKNOWN';
+  /** Upload variant; `THUMBNAIL` is the item's chosen cover image. */
+  role?: 'SOURCE' | 'ARCHIVAL' | 'WEB' | 'THUMBNAIL';
   filename: string;
   mimeType: string;
   sizeBytes: number;
@@ -221,6 +223,8 @@ export interface SearchParams {
   cobissId?: string;
   /** Exact filter on createdByUserId (the picker resolves a person to their UUID and sends that) */
   createdBy?: string;
+  /** Everything inside this collection, at any depth; 404 when the viewer cannot see it. `excludeSerialIssues` is ignored while set. */
+  collection?: string;
   /** Leave out the issues of serials (items whose parent has collectionType 4); the serial itself still matches. */
   excludeSerialIssues?: boolean;
   /**
