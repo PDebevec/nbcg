@@ -90,7 +90,10 @@ export function toRouteQuery(q: CatalogQuery): LocationQueryRaw {
   return out;
 }
 
-/** True when anything narrows the results (sort and page do not count). */
+/**
+ * True when anything narrows the results (sort and page do not count, nor
+ * `collection`: that is the page's scope, which Clear filters keeps).
+ */
 export function hasCatalogFilters(q: CatalogQuery): boolean {
   return Boolean(
     q.q ||
@@ -100,7 +103,6 @@ export function hasCatalogFilters(q: CatalogQuery): boolean {
       q.materialType.length ||
       q.language.length ||
       q.collectionType ||
-      q.collection ||
       q.yearFrom ||
       q.yearTo,
   );

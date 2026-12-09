@@ -162,8 +162,10 @@
       </div>
     </q-expansion-item>
 
-    <!-- Collection -->
-    <q-expansion-item v-model="open.collection" expand-icon="o_expand_more" header-class="refine__header" class="refine__group">
+    <!-- Collection (hidden inside a collection: its contents are cards above the results) -->
+    <q-expansion-item
+      v-if="!hideCollectionGroup"
+      v-model="open.collection" expand-icon="o_expand_more" header-class="refine__header" class="refine__group">
       <template #header>
         <div class="refine__label">
           <span class="refine__name">{{ t('catalog.groups.collection') }}</span>
@@ -206,6 +208,7 @@ const props = defineProps<{
   query: CatalogQuery;
   typeOptions: FacetOption[];
   languageOptions: FacetOption[];
+  hideCollectionGroup?: boolean;
 }>();
 
 const emit = defineEmits<{
