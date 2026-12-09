@@ -80,6 +80,16 @@ export class SearchQueryDto {
   @IsString()
   yearTo?: string;
 
+  /** Issue date (`metadata.issue.date`) from this year (YYYY), inclusive: a serial's issues by year */
+  @IsOptional()
+  @IsString()
+  issueYearFrom?: string;
+
+  /** Issue date to the end of this year (YYYY), inclusive */
+  @IsOptional()
+  @IsString()
+  issueYearTo?: string;
+
   // ── Exact identifiers ──
 
   /** ISBN — with or without dashes */

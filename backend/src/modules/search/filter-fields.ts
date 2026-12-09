@@ -55,6 +55,12 @@ interface PhraseFilter extends FilterBase {
 interface RangeFilter extends FilterBase {
   kind: 'range';
   params: { from: string; to: string };
+  /**
+   * The field is a keyword date that starts with the year (`YYYY[-MM[-DD]]`).
+   * "1900-05-03" sorts after "1900", so the end becomes "before the next
+   * year" to take in the whole year.
+   */
+  yearPrefixedDate?: boolean;
 }
 
 export type FilterField = TermsFilter | TermFilter | PhraseFilter | RangeFilter;
@@ -73,6 +79,14 @@ export const FILTER_FIELDS: Record<string, FilterField> = {
     path: 'metadata.publication.year.years',
     value: 'year',
     params: { from: 'yearFrom', to: 'yearTo' },
+  },
+  // An issue's own date, which every published issue has (`publication.year` is optional on an issue)
+  issueYear: {
+    kind: 'range',
+    path: 'metadata.issue.date',
+    value: 'year',
+    params: { from: 'issueYearFrom', to: 'issueYearTo' },
+    yearPrefixedDate: true,
   },
   // `.normalized` drops dashes and spaces and lowercases, so any spelling of the number matches
   isbn:           { kind: 'term',   path: 'metadata.isbn.normalized' },
@@ -138,11 +152,9 @@ function filterClause(name: string, field: FilterField, params: Record<string, u
       if (gte !== undefined && lte !== undefined && isAfter(gte, lte)) {
         throw new BadRequestException(`${from} must not be greater than ${to}`);
       }
-      return {
-        range: {
-          [field.path]: { ...(gte !== undefined ? { gte } : {}), ...(lte !== undefined ? { lte } : {}) },
-        },
-      };
+      const end = lte === undefined ? {} : field.yearPrefixedDate ? endOfYear(lte) : { lte };
+      if (gte === undefined && !Object.keys(end).length) return undefined;
+      return { range: { [field.path]: { ...(gte !== undefined ? { gte } : {}), ...end } } };
     }
     default: {
       const unhandled: never = field;
@@ -207,6 +219,12 @@ function parseValue(param: string, field: FilterField, text: string): Parsed {
   const value = parse(text);
   if (value === undefined) throw new BadRequestException(`Invalid ${param} "${text}": expected ${expected}`);
   return value;
+}
+
+/** `1900` → `{ lt: '1901' }`; 9999 has no next 4-digit year, so no end at all. */
+function endOfYear(year: Parsed): Clause {
+  const next = Number(year) + 1;
+  return next > 9999 ? {} : { lt: String(next).padStart(4, '0') };
 }
 
 /** Both ends come from one parser, so they are both numbers or both strings. */

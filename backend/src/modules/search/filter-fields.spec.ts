@@ -51,6 +51,14 @@ describe('filter registry', () => {
     ]);
   });
 
+  it('takes in the whole year of an issue date, which may carry month and day', () => {
+    expect(buildFilterClauses({ issueYearFrom: '1900', issueYearTo: '1900' })).toEqual([
+      { range: { 'metadata.issue.date': { gte: '1900', lt: '1901' } } },
+    ]);
+    expect(buildFilterClauses({ issueYearTo: '1899' })).toEqual([{ range: { 'metadata.issue.date': { lt: '1900' } } }]);
+    expect(buildFilterClauses({ issueYearTo: '9999' })).toEqual([]);
+  });
+
   it.each([
     ['>0', { gt: 0 }],
     ['>=1', { gte: 1 }],

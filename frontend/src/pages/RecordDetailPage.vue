@@ -1,6 +1,10 @@
 <template>
   <q-page>
-    <div class="site-container rec">
+    <!-- A serial and a collection have their own pages -->
+    <SerialView v-if="item && meta.collectionType === 4" :item="item" :parents="parents" />
+    <CollectionView v-else-if="item && isCollection" :item="item" :parents="parents" />
+
+    <div v-else class="site-container rec">
       <!-- Breadcrumb + back -->
       <div class="rec__top">
         <nav class="rec__crumb" :aria-label="t('nav.breadcrumb')">
@@ -78,38 +82,11 @@
           </div>
         </div>
 
-        <!-- COLLECTION (prototype): its contents are the page, no viewer -->
-        <template v-if="isCollection">
-          <section v-if="meta.summaryNote || collectionRows.length" class="rec-card" :aria-labelledby="'about-h'">
-            <div class="rec-card__head">
-              <h2 id="about-h" class="rec-card__title">{{ t('record.aboutCollection') }}</h2>
-            </div>
-            <p v-if="meta.summaryNote" class="rec-collection__summary">{{ meta.summaryNote }}</p>
-            <dl v-if="collectionRows.length" class="rec-dl">
-              <template v-for="row in collectionRows" :key="row.label">
-                <dt>{{ row.label }}</dt>
-                <dd>{{ row.value }}</dd>
-              </template>
-            </dl>
-          </section>
-
-          <section class="rec-card rec-card--flush" :aria-labelledby="'children-h'">
-            <div class="rec-card__head">
-              <h2 id="children-h" class="rec-card__title">{{ t('record.childrenTitle', childrenTotal) }}</h2>
-            </div>
-            <CollectionChildrenList
-              :parent-id="item.id"
-              :sort="meta.collectionType === 4 ? 'issueDate' : 'relevance'"
-              @total="childrenTotal = $event"
-            />
-          </section>
-        </template>
-
         <!-- VIEWER -->
-        <FileViewer v-else v-model="selectedFileId" :files="files" />
+        <FileViewer v-model="selectedFileId" :files="files" />
 
         <!-- DETAILS + SIDEBAR -->
-        <div v-if="!isCollection" class="rec__grid">
+        <div class="rec__grid">
           <div class="rec__main">
             <section class="rec-card" :aria-labelledby="'about-h'">
               <div class="rec-card__head">
@@ -257,7 +234,7 @@
         </div>
 
         <!-- SIBLINGS: other issues of the same title -->
-        <section v-if="!isCollection && siblings.length > 1" class="rec-more" :aria-labelledby="'more-h'">
+        <section v-if="siblings.length > 1" class="rec-more" :aria-labelledby="'more-h'">
           <div class="rec-more__head">
             <div>
               <div class="pub-eyebrow">{{ t('record.siblingsKicker') }}</div>
@@ -296,7 +273,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, copyToClipboard } from 'quasar';
 import {
@@ -314,7 +291,8 @@ import { coverUrl, materialIcon, materialTone } from 'src/utils/publicRecord';
 import { useCodeLabel } from 'src/composables/useCodeLabel';
 import { useExtentLabel } from 'src/composables/useExtentLabel';
 import FileViewer from 'src/components/FileViewer.vue';
-import CollectionChildrenList from 'src/components/collection/CollectionChildrenList.vue';
+import CollectionView from 'src/components/collection/CollectionView.vue';
+import SerialView from 'src/components/collection/SerialView.vue';
 
 // The public record page (design canvas, Record board): title block first,
 // the viewer, "About this item" as a label / value list with the rest folded
@@ -322,6 +300,7 @@ import CollectionChildrenList from 'src/components/collection/CollectionChildren
 // other issues of the same title (or the items of this collection).
 
 const route = useRoute();
+const router = useRouter();
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const { codeLabel } = useCodeLabel();
@@ -332,8 +311,6 @@ const loading = ref(true);
 const parents = ref<SearchHit[]>([]);
 const siblings = ref<SearchHit[]>([]);
 const siblingsTotal = ref(0);
-/** Reported by the collection's list; the indexed counter until it answers. */
-const childrenTotal = ref(0);
 
 const meta = computed<RecordMetadata>(() => (item.value?.source.metadata as RecordMetadata) ?? ({} as RecordMetadata));
 const files = computed<FileAttachment[]>(() => item.value?.source.file_attachments ?? []);
@@ -367,8 +344,12 @@ async function load(id: string) {
   siblings.value = [];
   try {
     const hit = await getItem(id);
+    // A theme (primary collection) is the catalogue scoped to it
+    if (hit.source.metadata.collectionType === 1) {
+      void router.replace({ path: '/catalog', query: { collection: id } });
+      return;
+    }
     item.value = hit;
-    childrenTotal.value = hit.source.metadata.childrenInRecords ?? 0;
     const previewable = files.value.find((f) => f.fileType === 'IMAGE' || f.fileType === 'PDF');
     selectedFileId.value = (previewable ?? files.value[0])?.id ?? null;
   } catch {
@@ -498,23 +479,10 @@ const mainRows = computed(() => {
   ]);
 });
 
-// ── Collection (prototype) ─────────────────────────────────────────────────
-// A collection shows its contents instead of the record layout; one view per
-// collectionType comes later (docs/frontend/plans/collection-views.md).
+// ── Collections ────────────────────────────────────────────────────────────
+// A collection (3) gets CollectionView, a serial (4) SerialView; a theme (1)
+// is redirected to the catalogue in load().
 const isCollection = computed(() => (meta.value.collectionType ?? 0) > 0);
-
-const collectionRows = computed(() => {
-  const m = meta.value;
-  const publisher = [m.publication?.publisher, m.publication?.place].filter(Boolean).join(', ');
-  return rows([
-    row('record.fields.responsibility', m.firstResponsibility),
-    row('record.fields.publisher', publisher),
-    row('record.fields.year', yearLine.value),
-    row('record.fields.numbering', m.numberingAndDates),
-    row('record.fields.language', codesLine(m.language)),
-    row('record.fields.issn', m.issn?.join(', ')),
-  ]);
-});
 
 const bibRows = computed(() => {
   const m = meta.value;
@@ -840,13 +808,6 @@ function issueDate(hit: SearchHit): string {
   color: $muted
 
 // Label / value list
-.rec-collection__summary
-  margin: 0
-  padding: 6px 22px 4px
-  font-size: 15px
-  line-height: 1.6
-  color: $ink
-
 .rec-dl
   margin: 0
   padding: 6px 22px 10px

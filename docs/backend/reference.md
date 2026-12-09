@@ -503,6 +503,7 @@ params on `GET /search/:id/children`.
 | `materialType` | English names, comma-separated: `Book` | `metadata.materialType.en` is any of them |
 | `publisher` | comma-separated | `metadata.publication.publisher` contains any of them as a phrase |
 | `yearFrom`, `yearTo` | `YYYY`, inclusive, either may be left out | a 4-digit year in `metadata.publication.year` is in the range: `1884-1885` counts as 1884 and 1885, `[ca. 1850?]` as 1850, `s. a.` has none |
+| `issueYearFrom`, `issueYearTo` | `YYYY`, inclusive, either may be left out | `metadata.issue.date` (`YYYY[-MM[-DD]]`) falls in those years: a serial's issues by year. Every published issue has a date; `publication.year` is optional on an issue |
 | `isbn`, `issn` | one number, any spelling | an `isbn[]` / `issn[]` equals it once dashes and spaces are dropped and case is ignored (`978-86…-X` = `97886…x`) |
 | `cobissId` | one ID | `metadata.cobissId` equals it |
 | `createdBy` | one user id | `createdByUserId` equals it |

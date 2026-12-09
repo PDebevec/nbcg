@@ -269,6 +269,10 @@ export default {
       },
     },
     searchIn: 'Pretraži u: {title}',
+    yearFrom: 'Od',
+    yearTo: 'Do',
+    yearFromLabel: 'Od godine',
+    yearToLabel: 'Do godine',
     wholeCatalog: 'Pretraži cijeli katalog',
     resultsFor: 'Rezultati za „{q}“',
     makeup: {
@@ -297,6 +301,34 @@ export default {
     emptyHint: 'Pokušajte sa manje filtera ili kraćom pretragom.',
   },
 
+  // Stranica zbirke (/catalog/:id sa collectionType 3)
+  collectionPage: {
+    cite: 'Citiraj',
+    subs: 'Podzbirke',
+    subsCount: 'nema podzbirki | {count} podzbirka | {count} podzbirki',
+    showAllSubs: 'Prikaži sve | Prikaži podzbirku | Prikaži svih {count}',
+    items: 'Jedinice',
+    subsIncluded: 'uključujući podzbirke',
+    searchIn: 'Pretraži u ovoj zbirci',
+  },
+  // Stranica serijske publikacije (/catalog/:id sa collectionType 4)
+  serialPage: {
+    searchTitle: 'Pretraži ovu serijsku publikaciju',
+    searchPlaceholder: 'Ime, mjesto, događaj',
+    searchText: 'Pretraži tekst stranica',
+    years: 'Godine',
+    decade: '{d}-e',
+    volume: 'God. {v}',
+    prevYear: 'Prethodna godina',
+    nextYear: 'Sljedeća godina',
+    noIssues: 'Još nema brojeva ove serijske publikacije na mreži.',
+    noIssuesYear: 'Nema brojeva iz {year}. godine na mreži.',
+    noIssuesHint: 'Moguće je da te godine nije izlazila ili brojevi još nisu skenirani.',
+    issuesOnDay: '{count} broja na dan {day}.',
+    dayNotGiven: 'Dan nije naveden',
+    dateNotGiven: 'Datum nije naveden',
+    about: 'O ovoj serijskoj publikaciji',
+  },
   record: {
     backToCatalog: 'Nazad na katalog',
     backToResults: 'Nazad na rezultate',
@@ -351,7 +383,6 @@ export default {
     siblingsTitle: 'Ostali brojevi: {title}',
     allChildren: 'Svi brojevi | 1 broj | Svih {count} brojeva',
     thisIssue: 'ovaj broj',
-    childrenTitle: 'Nema jedinica u ovoj zbirci | 1 jedinica u ovoj zbirci | {count} jedinica u ovoj zbirci',
     childrenEmpty: 'Ova zbirka još nema jedinica.',
     childrenLoadFailed: 'Jedinice ove zbirke nije moguće učitati.',
     aboutCollection: 'O zbirci',

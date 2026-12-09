@@ -212,6 +212,10 @@ export interface SearchParams {
   yearFrom?: string;
   /** Publication year range end: 4 digits, inclusive. */
   yearTo?: string;
+  /** Issue date (`metadata.issue.date`) from this year: 4 digits, inclusive. A serial's issues by year. */
+  issueYearFrom?: string;
+  /** Issue date to the end of this year: 4 digits, inclusive. */
+  issueYearTo?: string;
   /** Comma-separated multi-select of language names (metadata.language.en) */
   language?: string;
   /** Comma-separated multi-select of material type names (metadata.materialType.en) */

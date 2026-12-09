@@ -49,7 +49,7 @@
       </div>
     </q-expansion-item>
 
-    <!-- Period: one range at a time -->
+    <!-- Years: from–to -->
     <q-expansion-item v-model="open.period" expand-icon="o_expand_more" header-class="refine__header" class="refine__group">
       <template #header>
         <div class="refine__label">
@@ -58,19 +58,8 @@
         </div>
         <q-badge v-if="query.yearFrom || query.yearTo" class="badge-soft badge-soft--sm badge-soft--primary refine__count">1</q-badge>
       </template>
-      <div class="refine__options">
-        <q-checkbox
-          v-for="era in ERAS"
-          :key="era.key"
-          dense
-          :model-value="isEra(era)"
-          class="refine__opt"
-          @update:model-value="
-            emit('patch', $event ? { yearFrom: era.from ?? '', yearTo: era.to ?? '' } : { yearFrom: '', yearTo: '' })
-          "
-        >
-          <span class="refine__opt-label">{{ t(`catalog.eras.${era.key}`) }}</span>
-        </q-checkbox>
+      <div class="refine__options refine__options--field">
+        <YearRangeInput :year-from="query.yearFrom" :year-to="query.yearTo" @patch="emit('patch', $event)" />
       </div>
     </q-expansion-item>
 
@@ -190,8 +179,8 @@
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { suggestValues } from 'src/api/search';
-import { ERAS, type Era } from 'src/utils/eras';
 import { hasCatalogFilters, type CatalogQuery } from 'src/utils/catalogQuery';
+import YearRangeInput from 'src/components/catalog/YearRangeInput.vue';
 
 // The catalogue's "Refine" column (design canvas, filter direction 3): no box,
 // one group per filter; closed groups show their choice, open ones a count.
@@ -242,15 +231,10 @@ function chosenCaption(chosen: string[], options: FacetOption[]): string {
   return chosen.map((v) => options.find((o) => o.value === v)?.label ?? v).join(', ');
 }
 
-function isEra(era: Era): boolean {
-  return props.query.yearFrom === (era.from ?? '') && props.query.yearTo === (era.to ?? '');
-}
-
 const periodCaption = computed(() => {
   const { yearFrom, yearTo } = props.query;
   if (!yearFrom && !yearTo) return t('catalog.any');
-  const era = ERAS.find(isEra);
-  return era ? t(`catalog.eras.${era.key}`) : `${yearFrom || '…'}–${yearTo || '…'}`;
+  return `${yearFrom || '…'}–${yearTo || '…'}`;
 });
 
 const collectionOptions = computed(() => [

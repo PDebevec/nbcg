@@ -103,7 +103,13 @@
               <template v-if="total > 0"> · {{ t('catalog.showingRange', { from: rangeFrom, to: rangeTo }) }}</template>
             </div>
           </div>
-          <div class="cat-head__tools">
+          <CatalogToolbar
+            v-model:view="view"
+            :sort="query.sort"
+            :sort-options="sortOptions"
+            :view-options="viewOptions"
+            @sort="patch({ sort: $event })"
+          >
             <q-btn
               v-if="!$q.screen.gt.sm"
               outline
@@ -115,51 +121,10 @@
             >
               <q-badge v-if="activeChips.length" floating color="secondary">{{ activeChips.length }}</q-badge>
             </q-btn>
-            <label class="cat-head__sort">
-              <span class="cat-head__sort-label">{{ t('catalog.sortBy') }}</span>
-              <q-select
-                :model-value="query.sort"
-                :options="sortOptions"
-                outlined
-                dense
-                emit-value
-                map-options
-                dropdown-icon="o_expand_more"
-                class="cat-tool"
-                @update:model-value="patch({ sort: $event })"
-              />
-            </label>
-            <q-btn-toggle
-              v-model="view"
-              outline
-              unelevated
-              dense
-              toggle-color="primary"
-              color="primary"
-              :options="viewOptions"
-              class="cat-tool cat-view"
-              :aria-label="t('catalog.view')"
-            />
-          </div>
+          </CatalogToolbar>
         </div>
 
-        <!-- Active filters as removable chips -->
-        <div v-if="activeChips.length" class="cat-chips">
-          <span class="cat-chips__label">{{ t('catalog.activeFilters') }}</span>
-          <q-chip
-            v-for="chip in activeChips"
-            :key="chip.key"
-            removable
-            dense
-            icon-remove="o_close"
-            class="cat-chip"
-            :aria-label="t('catalog.remove', { label: chip.label })"
-            @remove="chip.remove()"
-          >
-            {{ chip.label }}
-          </q-chip>
-          <q-btn flat dense no-caps :label="t('catalog.clearAll')" class="cat-chips__clear" @click="clearAll" />
-        </div>
+        <CatalogActiveChips :chips="activeChips" @clear="clearAll" />
 
         <!-- Few hits inside the collection: the whole catalogue may have more -->
         <router-link v-if="collectionHit && wholeTotal > total" :to="wholeCatalogLink(query.q, query.fullText)" class="cat-hint">
@@ -182,7 +147,7 @@
         </div>
 
         <!-- The collection is gone or not public -->
-        <div v-if="collectionMissing" class="cat-empty">
+        <div v-if="collectionMissing || scopeMissing" class="cat-empty">
           <q-icon name="o_folder_off" size="36px" class="cat-empty__icon" />
           <div class="cat-empty__title">{{ t('catalog.collectionMissing') }}</div>
           <div class="cat-empty__hint">{{ t('catalog.collectionMissingHint') }}</div>
@@ -190,261 +155,81 @@
         </div>
 
         <!-- Grid or list (a collection holding only sub-collections shows just their cards) -->
-        <div v-else-if="!loading && items.length === 0 && !(showContents && !hasCatalogFilters(query))" class="cat-empty">
-          <q-icon name="o_search_off" size="36px" class="cat-empty__icon" />
-          <div class="cat-empty__title">{{ t('catalog.empty') }}</div>
-          <div class="cat-empty__hint">{{ t('catalog.emptyHint') }}</div>
-          <q-btn v-if="hasCatalogFilters(query)" outline no-caps color="primary" :label="t('catalog.clearAll')" class="q-mt-md" @click="clearAll" />
-        </div>
-
-        <div v-else-if="view === 'grid'" class="cat-grid" :class="{ 'cat-grid--loading': loading }">
-          <router-link v-for="item in items" :key="item.id" :to="`/catalog/${item.id}`" class="cat-card">
-            <span class="cat-card__cover">
-              <img v-if="coverUrl(item)" :src="coverUrl(item)" alt="" loading="lazy" />
-              <q-icon v-else :name="materialIcon(item.source.metadata.materialType)" size="28px" class="cat-card__cover-icon" />
-              <q-badge
-                v-if="item.source.metadata.materialType"
-                class="badge-soft cat-type"
-                :class="`badge-soft--${materialTone(item.source.metadata.materialType)}`"
-              >
-                {{ codeLabel(item.source.metadata.materialType) }}
-              </q-badge>
-            </span>
-            <span class="cat-card__body">
-              <span class="cat-card__title">{{ item.source.metadata.title }}</span>
-              <span class="cat-card__creator">{{ creatorLine(item) }}</span>
-              <span class="cat-card__foot">
-                <span>{{ item.source.metadata.publicationDate1 }}</span>
-                <span v-if="hasNoFiles(item)" class="cat-card__unscanned">{{ t('catalog.notScanned') }}</span>
-                <span v-else>{{ extentLabel(item.source.metadata.extent) }}</span>
-              </span>
-            </span>
-          </router-link>
-        </div>
-
-        <div v-else class="cat-list" :class="{ 'cat-grid--loading': loading }">
-          <router-link v-for="item in items" :key="item.id" :to="`/catalog/${item.id}`" class="cat-row">
-            <span class="cat-row__cover">
-              <img v-if="coverUrl(item)" :src="coverUrl(item)" alt="" loading="lazy" />
-              <q-icon v-else :name="materialIcon(item.source.metadata.materialType)" size="26px" />
-            </span>
-            <span class="cat-row__text">
-              <span class="cat-row__meta">
-                <q-badge
-                  v-if="item.source.metadata.materialType"
-                  class="badge-soft cat-type"
-                  :class="`badge-soft--${materialTone(item.source.metadata.materialType)}`"
-                >
-                  {{ codeLabel(item.source.metadata.materialType) }}
-                </q-badge>
-                <span v-if="item.source.metadata.publicationDate1" class="cat-row__year">{{ item.source.metadata.publicationDate1 }}</span>
-                <span v-if="hasNoFiles(item)" class="cat-card__unscanned">{{ t('catalog.notScanned') }}</span>
-                <span v-else-if="extentLabel(item.source.metadata.extent)" class="cat-row__year">{{ extentLabel(item.source.metadata.extent) }}</span>
-              </span>
-              <span class="cat-row__title">{{ item.source.metadata.title }}</span>
-              <span class="cat-row__creator">{{ creatorLine(item) }}</span>
-            </span>
-            <q-icon name="o_arrow_forward" size="16px" class="cat-row__arrow" />
-          </router-link>
-        </div>
-
-        <!-- Pagination -->
-        <nav v-if="pages > 1" class="cat-pages" :aria-label="t('catalog.pagination')">
-          <span class="cat-pages__caption">{{ t('catalog.pageOf', { page: query.page, pages, size: PAGE_SIZE }) }}</span>
-          <q-pagination
-            :model-value="query.page"
-            :max="pages"
-            :max-pages="6"
-            boundary-numbers
-            direction-links
-            icon-prev="o_chevron_left"
-            icon-next="o_chevron_right"
-            color="primary"
-            active-design="unelevated"
-            active-color="primary"
-            flat
-            class="cat-pages__nav"
-            @update:model-value="goToPage"
-          />
-        </nav>
+        <CatalogResults
+          v-else
+          :items="items"
+          :view="view"
+          :loading="loading"
+          :page="query.page"
+          :pages="pages"
+          :can-clear="hasCatalogFilters(query)"
+          :hide-empty="showContents && !hasCatalogFilters(query)"
+          @page="goToPage"
+          @clear="clearAll"
+        />
       </section>
     </div>
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
-import { getItem, listChildren, searchItems, suggestValues, type ResolvedCode, type SearchHit } from 'src/api/search';
+import { getItem, listChildren, type SearchHit } from 'src/api/search';
 import { apiErrorStatus } from 'src/api/errors';
-import { useCodeLabel } from 'src/composables/useCodeLabel';
-import { useExtentLabel } from 'src/composables/useExtentLabel';
-import { ERAS } from 'src/utils/eras';
-import { coverUrl, creatorLine, hasNoFiles, materialIcon, materialTone } from 'src/utils/publicRecord';
-import {
-  EMPTY_CATALOG_QUERY,
-  hasCatalogFilters,
-  parseCatalogQuery,
-  toRouteQuery,
-  type CatalogQuery,
-} from 'src/utils/catalogQuery';
-import CatalogFilterPanel, { type FacetOption } from 'src/components/catalog/CatalogFilterPanel.vue';
+import { useCatalogSearch, useCatalogView, wholeCatalogLink } from 'src/composables/useCatalogSearch';
+import { coverUrl } from 'src/utils/publicRecord';
+import { EMPTY_CATALOG_QUERY, hasCatalogFilters, toRouteQuery } from 'src/utils/catalogQuery';
+import CatalogFilterPanel from 'src/components/catalog/CatalogFilterPanel.vue';
 import CatalogThemeContents from 'src/components/catalog/CatalogThemeContents.vue';
+import CatalogToolbar from 'src/components/catalog/CatalogToolbar.vue';
+import CatalogActiveChips from 'src/components/catalog/CatalogActiveChips.vue';
+import CatalogResults from 'src/components/catalog/CatalogResults.vue';
 
 // The catalogue (design canvas: Catalogue board, filter direction 3). Every
 // filter lives in the URL: the panel and the chips patch the route, a watcher
-// on the route fetches. The search box is the only field that waits for Submit.
+// on the route fetches (useCatalogSearch). The search box is the only field
+// that waits for Submit.
 
-const route = useRoute();
-const router = useRouter();
 const { t } = useI18n();
-const { codeLabel } = useCodeLabel();
-const { extentLabel } = useExtentLabel();
 const $q = useQuasar();
 
-const PAGE_SIZE = 20;
+const {
+  query,
+  patch,
+  clearAll,
+  goToPage,
+  searchText,
+  fullText,
+  submitSearch,
+  items,
+  total,
+  pages,
+  loading,
+  scopeMissing,
+  wholeTotal,
+  rangeFrom,
+  rangeTo,
+  typeOptions,
+  languageOptions,
+  sortOptions,
+  activeChips,
+} = useCatalogSearch();
+const { view, viewOptions } = useCatalogView();
 
-const query = computed(() => parseCatalogQuery(route.query));
-
-// ── Search box (local until submitted) ─────────────────────────────────────
-const searchText = ref(query.value.q);
-const fullText = ref(query.value.fullText);
-watch(query, (q) => {
-  searchText.value = q.q;
-  fullText.value = q.fullText;
-});
-
-function submitSearch() {
-  void navigate({ ...query.value, q: (searchText.value ?? '').trim(), fullText: fullText.value, page: 1 }, true);
-}
-
-// ── URL state ──────────────────────────────────────────────────────────────
-function navigate(next: CatalogQuery, push = false) {
-  const location = { query: toRouteQuery(next) };
-  return push ? router.push(location) : router.replace(location);
-}
-
-function patch(p: Partial<CatalogQuery>) {
-  void navigate({ ...query.value, ...p, page: 1 });
-}
-
-/** Clears the filters; the collection is the page's scope and stays. */
-function clearAll() {
-  void navigate({ ...parseCatalogQuery({}), sort: query.value.sort, collection: query.value.collection });
-}
-
-/** The same search in the whole catalogue: only the text survives. */
-function wholeCatalogLink(text: string, inFullText: boolean) {
-  return { path: '/catalog', query: toRouteQuery({ ...EMPTY_CATALOG_QUERY, q: text.trim(), fullText: inFullText }) };
-}
+const filtersOpen = ref(false);
 
 /** The current search inside one serial, whose issues carry the scanned text */
 function serialTextLink(serialId: string) {
   return { path: '/catalog', query: toRouteQuery({ ...EMPTY_CATALOG_QUERY, collection: serialId, q: query.value.q, fullText: true }) };
 }
 
-function goToPage(page: number) {
-  void navigate({ ...query.value, page }, true);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-// ── Results ────────────────────────────────────────────────────────────────
-const items = ref<SearchHit[]>([]);
-const total = ref(0);
-const pages = ref(1);
-const loading = ref(false);
-let requestId = 0;
-
-/** The collection named by ?collection=, shown as the page's header */
+// ── Inside a collection (?collection=, a theme tile on the home page) ──────
+/** The collection named by ?collection=, shown in the search band */
 const collectionHit = ref<SearchHit | null>(null);
 /** The collection does not exist or the visitor cannot see it (404) */
 const collectionMissing = ref(false);
-/** Hits for the same search in the whole catalogue, asked only when the collection has few */
-const wholeTotal = ref(0);
-
-/** Below this many hits inside a collection, ask how many the whole catalogue has */
-const FEW_HITS = 20;
-
-const LIST_FIELDS = [
-  'metadata.title',
-  'metadata.firstResponsibility',
-  'metadata.publicationDate1',
-  'metadata.materialType',
-  'metadata.publication.place',
-  'metadata.publication.publisher',
-  'metadata.extent',
-  'file_attachments.id',
-  'file_attachments.fileType',
-  'file_attachments.role',
-].join(',');
-
-async function fetchItems() {
-  const q = query.value;
-  const id = ++requestId;
-  loading.value = true;
-  wholeTotal.value = 0;
-  // Browsing a collection: its sub-collections and serials are the cards above
-  // the results, so the grid lists only single items
-  const browsingInside = Boolean(q.collection && !q.q && !q.collectionType);
-  try {
-    const result = await searchItems({
-      type: 'records',
-      page: q.page,
-      limit: PAGE_SIZE,
-      fields: LIST_FIELDS,
-      sort: q.sort,
-      // A journal's issues are reached through the journal, not listed one by one
-      // (the backend ignores this while `collection` is set: its walk decides)
-      excludeSerialIssues: true,
-      ...(q.collection ? { collection: q.collection } : {}),
-      // The checkbox switches the text from the metadata to the scanned text
-      ...(q.q ? (q.fullText ? { fullText: q.q } : { q: q.q }) : {}),
-      ...(q.title ? { title: q.title } : {}),
-      ...(q.author ? { author: q.author } : {}),
-      ...(q.publisher ? { publisher: q.publisher } : {}),
-      ...(q.materialType.length ? { materialType: q.materialType.join(',') } : {}),
-      ...(q.language.length ? { language: q.language.join(',') } : {}),
-      ...(q.collectionType ? { collectionType: q.collectionType } : browsingInside ? { collectionType: '0' } : {}),
-      ...(q.yearFrom ? { yearFrom: q.yearFrom } : {}),
-      ...(q.yearTo ? { yearTo: q.yearTo } : {}),
-    });
-    if (id !== requestId) return; // a newer request is on its way
-    items.value = result.hits;
-    total.value = result.total;
-    pages.value = Math.max(1, result.pages);
-    if (q.collection && q.q && result.total < FEW_HITS) void fetchWholeTotal(q, id);
-  } catch (err) {
-    if (id !== requestId) return;
-    items.value = [];
-    total.value = 0;
-    pages.value = 1;
-    if (q.collection && apiErrorStatus(err) === 404) collectionMissing.value = true;
-  } finally {
-    if (id === requestId) loading.value = false;
-  }
-}
-
-/** The whole catalogue's count for the same text, sent the way the catalogue sends it */
-async function fetchWholeTotal(q: CatalogQuery, id: number) {
-  try {
-    const result = await searchItems({
-      type: 'records',
-      limit: 1,
-      fields: 'id',
-      excludeSerialIssues: true,
-      ...(q.fullText ? { fullText: q.q } : { q: q.q }),
-    });
-    if (id === requestId) wholeTotal.value = result.total;
-  } catch {
-    // no hint
-  }
-}
-
-watch(() => route.query, () => void fetchItems(), { immediate: true });
-
-// ── Inside a collection (?collection=, a theme tile on the home page) ──────
 /** Direct children of the collection: the cards' sub-collections and serials, and the makeup counts */
 const children = ref<SearchHit[]>([]);
 const childrenTotal = ref(0);
@@ -521,111 +306,6 @@ const makeupLine = computed(() => {
     .map(([n, key]) => t(`catalog.makeup.${key}`, n))
     .join(' · ');
 });
-
-const rangeFrom = computed(() => (query.value.page - 1) * PAGE_SIZE + 1);
-const rangeTo = computed(() => Math.min(query.value.page * PAGE_SIZE, total.value));
-
-// ── Filter options with counts (whole catalogue, from /search/suggest) ─────
-const typeCodes = ref<{ value: ResolvedCode; count: number }[]>([]);
-const languageCodes = ref<{ value: ResolvedCode; count: number }[]>([]);
-
-const typeOptions = computed<FacetOption[]>(() =>
-  typeCodes.value.map((s) => ({ value: s.value.en, label: codeLabel(s.value), count: s.count })),
-);
-const languageOptions = computed<FacetOption[]>(() =>
-  languageCodes.value.map((s) => ({ value: s.value.en, label: codeLabel(s.value), count: s.count })),
-);
-
-onMounted(async () => {
-  try {
-    const [types, langs] = await Promise.all([
-      suggestValues({ field: 'materialType', limit: 50, type: 'records' }),
-      suggestValues({ field: 'language', limit: 50, type: 'records' }),
-    ]);
-    typeCodes.value = types.suggestions;
-    languageCodes.value = langs.suggestions;
-  } catch {
-    typeCodes.value = [];
-    languageCodes.value = [];
-  }
-});
-
-// ── Toolbar ────────────────────────────────────────────────────────────────
-const sortOptions = computed(() => [
-  { label: t('catalog.sort.relevance'), value: 'relevance' },
-  { label: t('catalog.sort.newest'), value: 'newest' },
-]);
-
-const VIEW_KEY = 'nbcg-catalog-view';
-const view = ref<'grid' | 'list'>('grid');
-try {
-  if (localStorage.getItem(VIEW_KEY) === 'list') view.value = 'list';
-} catch {
-  // storage unavailable: grid
-}
-watch(view, (v) => {
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {
-    // ignore
-  }
-});
-
-const viewOptions = computed(() => [
-  { value: 'grid', icon: 'o_grid_view', attrs: { 'aria-label': t('catalog.gridView') } },
-  { value: 'list', icon: 'o_view_list', attrs: { 'aria-label': t('catalog.listView') } },
-]);
-
-const filtersOpen = ref(false);
-
-// ── Active-filter chips ────────────────────────────────────────────────────
-interface Chip {
-  key: string;
-  label: string;
-  remove: () => void;
-}
-
-const activeChips = computed<Chip[]>(() => {
-  const q = query.value;
-  const chips: Chip[] = [];
-  if (q.q) chips.push({ key: 'q', label: t('catalog.chipSearch', { q: q.q }), remove: () => patch({ q: '', fullText: false }) });
-  if (q.title) chips.push({ key: 'title', label: t('catalog.chipTitle', { v: q.title }), remove: () => patch({ title: '' }) });
-  if (q.author) chips.push({ key: 'author', label: t('catalog.chipAuthor', { v: q.author }), remove: () => patch({ author: '' }) });
-  if (q.publisher) {
-    chips.push({ key: 'publisher', label: t('catalog.chipPublisher', { v: q.publisher }), remove: () => patch({ publisher: '' }) });
-  }
-  for (const type of q.materialType) {
-    chips.push({
-      key: `type:${type}`,
-      label: typeOptions.value.find((o) => o.value === type)?.label ?? type,
-      remove: () => patch({ materialType: q.materialType.filter((v) => v !== type) }),
-    });
-  }
-  for (const lang of q.language) {
-    chips.push({
-      key: `lang:${lang}`,
-      label: languageOptions.value.find((o) => o.value === lang)?.label ?? lang,
-      remove: () => patch({ language: q.language.filter((v) => v !== lang) }),
-    });
-  }
-  if (q.collectionType) {
-    chips.push({
-      key: 'collection',
-      label: q.collectionType === '0' ? t('catalog.collection.single') : t('catalog.collection.only'),
-      remove: () => patch({ collectionType: '' }),
-    });
-  }
-  if (q.yearFrom || q.yearTo) {
-    const era = ERAS.find((e) => (e.from ?? '') === q.yearFrom && (e.to ?? '') === q.yearTo);
-    chips.push({
-      key: 'period',
-      label: t('catalog.chipPeriod', { v: era ? t(`catalog.eras.${era.key}`) : `${q.yearFrom || '…'}–${q.yearTo || '…'}` }),
-      remove: () => patch({ yearFrom: '', yearTo: '' }),
-    });
-  }
-  return chips;
-});
-
 </script>
 
 <style scoped lang="sass">
@@ -882,82 +562,6 @@ const activeChips = computed<Chip[]>(() => {
     color: $ink
     font-weight: 600
 
-.cat-head__tools
-  display: flex
-  align-items: center
-  gap: 10px
-  flex-wrap: wrap
-
-.cat-head__sort
-  display: flex
-  align-items: center
-  gap: 10px
-
-.cat-head__sort-label
-  font-size: 13.5px
-  color: $muted
-
-.cat-tool
-  :deep(.q-field__control)
-    height: 40px
-    min-height: 40px
-    border-radius: $radius
-    background: $surface
-    &:before
-      border-color: $field-border
-  :deep(.q-field__native)
-    font-size: 14px
-    font-weight: 600
-    color: $primary
-    padding: 0
-  :deep(.q-field__marginal)
-    height: 40px
-  &--btn
-    height: 40px
-    border-radius: $radius
-    font-weight: 600
-    &:before
-      border-color: $field-border
-
-.cat-view
-  border-radius: $radius
-  :deep(.q-btn)
-    width: 42px
-    height: 40px
-    padding: 0
-  :deep(.q-btn:before)
-    border-color: $field-border
-
-// ── Chips ──────────────────────────────────────────────────────────────────
-.cat-chips
-  display: flex
-  align-items: center
-  gap: 8px
-  flex-wrap: wrap
-
-.cat-chips__label
-  font-size: 13px
-  color: $muted
-  margin-right: 4px
-
-.cat-chip
-  margin: 0
-  height: 30px
-  padding: 0 6px 0 12px
-  background: $soft-primary
-  color: $primary
-  font-size: 13.5px
-  font-weight: 600
-  :deep(.q-chip__icon--remove)
-    color: $primary
-    opacity: 0.8
-
-.cat-chips__clear
-  margin-left: 4px
-  color: $eyebrow
-  font-weight: 600
-  font-size: 13.5px
-
 // ── Hints above the results (inside a collection) ──────────────────────────
 .cat-hint
   display: flex
@@ -989,179 +593,7 @@ const activeChips = computed<Chip[]>(() => {
   color: $primary
   font-weight: 600
 
-// ── Grid ───────────────────────────────────────────────────────────────────
-.cat-grid
-  display: grid
-  grid-template-columns: repeat(4, minmax(0, 1fr))
-  gap: 20px
-  transition: opacity 0.15s
-  &--loading
-    opacity: 0.6
-
-@media (max-width: 1279px)
-  .cat-grid
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-
-@media (max-width: 799px)
-  .cat-grid
-    grid-template-columns: repeat(2, minmax(0, 1fr))
-    gap: 14px
-
-.cat-card
-  display: flex
-  flex-direction: column
-  background: $surface
-  border: 1px solid $divider
-  border-radius: $radius
-  overflow: hidden
-  color: $ink
-  text-decoration: none
-  transition: border-color 0.15s, box-shadow 0.15s
-  &:hover
-    border-color: $primary
-    box-shadow: 0 4px 18px rgba($dark, 0.08)
-
-.cat-card__cover
-  position: relative
-  display: flex
-  align-items: center
-  justify-content: center
-  aspect-ratio: 3 / 4
-  background: $divider-soft
-  color: #9A9182
-  img
-    position: absolute
-    inset: 0
-    width: 100%
-    height: 100%
-    object-fit: cover
-    display: block
-
-.cat-type
-  position: absolute
-  top: 10px
-  left: 10px
-  text-transform: uppercase
-  letter-spacing: 0.04em
-  font-size: 11.5px
-  font-weight: 700
-
-.cat-card__body
-  display: flex
-  flex-direction: column
-  gap: 5px
-  flex-grow: 1
-  padding: 12px 14px 14px
-
-.cat-card__title
-  font-size: 15px
-  font-weight: 600
-  line-height: 1.3
-  color: $primary
-  overflow: hidden
-  display: -webkit-box
-  -webkit-line-clamp: 2
-  -webkit-box-orient: vertical
-
-.cat-card__creator
-  font-size: 13.5px
-  line-height: 1.35
-  color: $muted
-  overflow: hidden
-  display: -webkit-box
-  -webkit-line-clamp: 2
-  -webkit-box-orient: vertical
-
-.cat-card__foot
-  margin-top: auto
-  padding-top: 8px
-  display: flex
-  justify-content: space-between
-  gap: 8px
-  font-size: 13px
-  color: $muted
-
-.cat-card__unscanned
-  color: $eyebrow
-
-// ── List ───────────────────────────────────────────────────────────────────
-.cat-list
-  display: flex
-  flex-direction: column
-  gap: 12px
-  transition: opacity 0.15s
-
-.cat-row
-  display: flex
-  align-items: center
-  gap: 18px
-  padding: 11px 20px 11px 12px
-  background: $surface
-  border: 1px solid $divider
-  border-radius: 10px
-  color: $ink
-  text-decoration: none
-  transition: border-color 0.15s, box-shadow 0.15s
-  &:hover
-    border-color: $primary
-    box-shadow: 0 4px 18px rgba($dark, 0.08)
-
-.cat-row__cover
-  width: 70px
-  height: 90px
-  flex-shrink: 0
-  display: flex
-  align-items: center
-  justify-content: center
-  padding: 6px
-  border-radius: 6px
-  background: $divider-soft
-  color: $muted
-  overflow: hidden
-  img
-    width: 100%
-    height: 100%
-    object-fit: contain
-    display: block
-
-.cat-row__text
-  display: flex
-  flex-direction: column
-  gap: 5px
-  flex-grow: 1
-  min-width: 0
-
-.cat-row__meta
-  display: flex
-  align-items: center
-  gap: 10px
-  flex-wrap: wrap
-  .cat-type
-    position: static
-
-.cat-row__year
-  font-size: 13px
-  color: $muted
-
-.cat-row__title
-  font-family: $serif
-  font-size: 19px
-  font-weight: 600
-  line-height: 1.2
-  color: $primary
-
-.cat-row__creator
-  font-size: 13.5px
-  color: $muted
-  white-space: nowrap
-  overflow: hidden
-  text-overflow: ellipsis
-
-.cat-row__arrow
-  flex-shrink: 0
-  color: $primary
-
-// ── Empty, pagination ──────────────────────────────────────────────────────
+// ── Collection missing ─────────────────────────────────────────────────────
 .cat-empty
   display: flex
   flex-direction: column
@@ -1187,24 +619,4 @@ const activeChips = computed<Chip[]>(() => {
   font-size: 14.5px
   color: $muted
 
-.cat-pages
-  display: flex
-  align-items: center
-  justify-content: space-between
-  gap: 16px
-  flex-wrap: wrap
-  margin-top: 8px
-  padding-top: 18px
-  border-top: 1px solid $divider
-
-.cat-pages__caption
-  font-size: 13.5px
-  color: $muted
-
-.cat-pages__nav
-  :deep(.q-btn)
-    min-width: 40px
-    height: 40px
-    border-radius: $radius
-    font-weight: 600
 </style>

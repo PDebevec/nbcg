@@ -269,6 +269,10 @@ export default {
       },
     },
     searchIn: 'Search in {title}',
+    yearFrom: 'From',
+    yearTo: 'To',
+    yearFromLabel: 'From year',
+    yearToLabel: 'To year',
     wholeCatalog: 'Search the whole catalogue instead',
     resultsFor: 'Results for “{q}”',
     makeup: {
@@ -297,6 +301,34 @@ export default {
     emptyHint: 'Try fewer filters or a shorter search.',
   },
 
+  // A collection's own page (/catalog/:id with collectionType 3)
+  collectionPage: {
+    cite: 'Cite',
+    subs: 'Sub-collections',
+    subsCount: 'no sub-collections | {count} sub-collection | {count} sub-collections',
+    showAllSubs: 'Show all | Show the sub-collection | Show all {count}',
+    items: 'Items',
+    subsIncluded: 'sub-collections included',
+    searchIn: 'Search in this collection',
+  },
+  // A serial's page (/catalog/:id with collectionType 4)
+  serialPage: {
+    searchTitle: 'Search this serial publication',
+    searchPlaceholder: 'A name, a place, an event',
+    searchText: 'Search the text of the pages',
+    years: 'Years',
+    decade: '{d}s',
+    volume: 'Vol. {v}',
+    prevYear: 'Previous year',
+    nextYear: 'Next year',
+    noIssues: 'No issues of this serial publication are online yet.',
+    noIssuesYear: 'No issues of {year} are online.',
+    noIssuesHint: 'It may not have appeared that year, or the issues are not scanned yet.',
+    issuesOnDay: '{count} issues on day {day}',
+    dayNotGiven: 'Day not given',
+    dateNotGiven: 'Date not given',
+    about: 'About this serial publication',
+  },
   record: {
     backToCatalog: 'Back to catalogue',
     backToResults: 'Back to results',
@@ -351,7 +383,6 @@ export default {
     siblingsTitle: 'Other issues of {title}',
     allChildren: 'All issues | 1 issue | All {count} issues',
     thisIssue: 'this issue',
-    childrenTitle: 'No items in this collection | 1 item in this collection | {count} items in this collection',
     childrenEmpty: 'This collection has no items yet.',
     childrenLoadFailed: 'The items of this collection could not be loaded.',
     aboutCollection: 'About this collection',

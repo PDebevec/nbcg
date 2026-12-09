@@ -15,7 +15,7 @@
       <router-link
         v-for="child in children"
         :key="child.id"
-        :to="{ path: '/catalog', query: { collection: child.id } }"
+        :to="`/catalog/${child.id}`"
         class="contents__card"
         :class="{ 'contents__card--serial': isSerial(child) }"
       >
@@ -34,8 +34,8 @@ import { useI18n } from 'vue-i18n';
 import type { SearchHit } from 'src/api/search';
 
 // The sub-collections and serials directly inside the collection the catalogue
-// is scoped to (design canvas: CatalogTheme9). A card scopes the catalogue to
-// that child; it becomes a link to the child's own page once those exist.
+// is scoped to (design canvas: CatalogTheme9). A card opens the child's own
+// page (CollectionView, or the serial's page).
 
 const props = defineProps<{
   /** Direct children with collectionType > 0 */
