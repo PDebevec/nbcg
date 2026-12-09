@@ -220,6 +220,36 @@
         "expected": { "extent": { "visible": true, "required": false, "unit": "pages" } }
       },
       {
+        "name": "collection (collectionType 3): material type optional, record type and level hidden",
+        "context": { "collectionType": 3 },
+        "expected": {
+          "title": { "visible": true, "required": true },
+          "materialType": { "visible": true, "required": false },
+          "recordType": { "visible": false },
+          "bibliographicLevel": { "visible": false }
+        }
+      },
+      {
+        "name": "serial collection keeps its material type required and record type shown",
+        "context": { "collectionType": 4 },
+        "expected": {
+          "materialType": { "visible": true, "required": true },
+          "recordType": { "visible": true },
+          "bibliographicLevel": { "visible": true }
+        }
+      },
+      {
+        "name": "primary collection (collectionType 1): only the name, no material type",
+        "context": { "collectionType": 1 },
+        "expected": {
+          "title": { "visible": true, "required": true },
+          "summaryNote": { "visible": true },
+          "materialType": { "visible": false, "required": false },
+          "recordType": { "visible": false },
+          "bibliographicLevel": { "visible": false }
+        }
+      },
+      {
         "name": "video (gm): duration in minutes, required",
         "context": { "materialType": "gm", "recordType": "g", "bibliographicLevel": "m" },
         "expected": {

@@ -4,6 +4,7 @@ export default {
   statsFailed: 'Učitavanje statistike nije uspjelo.',
   newDraft: 'Novi nacrt',
   newRecord: 'Novi zapis',
+  newCollection: 'Nova zbirka',
   runImport: 'Pokreni uvoz',
   myTasks: 'Čeka na mene',
   myTasksNone: 'Ništa ne čeka na vas.',

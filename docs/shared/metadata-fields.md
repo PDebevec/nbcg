@@ -22,6 +22,10 @@ Legend: ✅ already in SEARCH_FIELDS · 🔍 good search candidate · — not us
 > hidden, so a title is all it needs, as a draft or to publish. Its image is a
 > file with role `THUMBNAIL`. The web editor folds the hidden fields into
 > "Other fields"; values already there are kept.
+>
+> **Collection (`collectionType` 3, since 2026-12-09):** `materialType` is
+> optional, and `recordType` and `bibliographicLevel` are hidden. A serial
+> collection (4) still needs its material type.
 
 ---
 

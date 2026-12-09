@@ -517,7 +517,8 @@ each only where its rule makes it visible. "record only" below = a rule with
 |---|---|---|
 | `title` | required (draft + record) | — |
 | `collectionType` | `select`, required (draft + record), **`default: 0`** (2026-09-25) | hidden when a parent is a serial (`parentCollectionType ∋ 4`; an issue is not a collection) |
-| `materialType` | `select`, required — **(2026-09-25) for drafts too** | — (it drives every other rule) |
+| `materialType` | `select`, required — **(2026-09-25) for drafts too** | (it drives every other rule) **(2026-12-09)** not required when `collectionType = 3` (a collection groups items of any kind); hidden for a primary collection (`collectionType = 1`, see [metadata fields](../metadata-fields.md)) |
+| `recordType`, `bibliographicLevel` | `select` | **(2026-12-09)** hidden when `collectionType = 3` |
 | **`extent`** (new, `quantity`) | hidden | `a b c d` → visible, unit `pages` "str.", label "Broj strana"; `g i j` → visible, unit `minutes` "min", label "Trajanje"; `e f k` → visible, unit `sheets` "list."; **required, record only**, when `collectionType = 0` and `recordType ∈ a b g i j`; never required when `collectionType ≠ 0` (it lives on the children) |
 | `cartographicMathematicalData` (206, scale) | hidden | `e f` → visible, label "Scale" / "Razmjera" (as built; was "Merilo" here), help "1:25 000"; **required, record only** |
 | `musicEditionStatement` (208) | hidden | `c d j` → visible |

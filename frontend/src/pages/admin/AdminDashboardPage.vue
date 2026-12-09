@@ -20,6 +20,15 @@
           outline
           no-caps
           color="primary"
+          icon="o_create_new_folder"
+          :label="t('admin.dashboard.newCollection')"
+          to="/admin/items/new?type=RECORD&collectionType=3"
+        />
+        <q-btn
+          v-if="canManageRecords"
+          outline
+          no-caps
+          color="primary"
           icon="o_add"
           :label="t('admin.dashboard.newRecord')"
           to="/admin/items/new?type=RECORD"

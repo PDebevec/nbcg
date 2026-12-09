@@ -172,14 +172,16 @@
             />
           </div>
 
-          <!-- MATERIAL TYPE: the first decision — it sets which fields the form shows -->
-          <div id="section-type" class="type-band">
+          <!-- MATERIAL TYPE: the first decision — it sets which fields the form shows.
+               Hidden for a primary collection, optional for an ordinary one (the schema says which). -->
+          <div v-if="schemaForm.visible('materialType')" id="section-type" class="type-band">
             <q-avatar square size="44px" class="type-band__icon">
               <q-icon :name="materialTypeIcon(form.materialType?.code)" size="22px" />
             </q-avatar>
             <div class="type-band__field">
               <label for="input-materialType" class="type-band__label">
-                {{ schemaForm.label('materialType') }} <span class="type-band__star">*</span>
+                {{ schemaForm.label('materialType') }}
+                <span v-if="schemaForm.required('materialType')" class="type-band__star">*</span>
               </label>
               <CodeSelect
                 :model-value="form.materialType"
@@ -187,7 +189,7 @@
                 for-id="input-materialType"
                 show-code
                 class="type-band__select"
-                :class="{ 'type-band__select--missing': !form.materialType }"
+                :class="{ 'type-band__select--missing': !form.materialType && schemaForm.required('materialType') }"
                 @update:model-value="onMaterialTypeChange"
               />
             </div>
@@ -334,7 +336,12 @@
         <q-card v-if="tab === 'form'" flat bordered class="page-nav">
           <div class="page-nav__title">{{ t('admin.edit.nav.title') }}</div>
           <q-list dense>
-            <q-item clickable class="page-nav__item page-nav__item--type" @click="scrollTo('section-type')">
+            <q-item
+              v-if="schemaForm.visible('materialType')"
+              clickable
+              class="page-nav__item page-nav__item--type"
+              @click="scrollTo('section-type')"
+            >
               <q-item-section avatar>
                 <span class="page-nav__tile page-nav__tile--solid">
                   <q-icon :name="materialTypeIcon(form.materialType?.code)" size="13px" />
@@ -1253,6 +1260,11 @@ onMounted(async () => {
   await schemaStore.load();
 
   if (isNew.value) {
+    // "New collection" on the dashboard: /admin/items/new?type=RECORD&collectionType=3
+    const collectionType = Number(route.query.collectionType);
+    if (schemaStore.codes('collectionType').some((c) => Number(c.code) === collectionType)) {
+      form.value.collectionType = collectionType;
+    }
     takeSnapshot();
     return;
   }

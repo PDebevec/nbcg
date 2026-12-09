@@ -4,6 +4,7 @@ export default {
   statsFailed: 'Failed to load statistics.',
   newDraft: 'New draft',
   newRecord: 'New record',
+  newCollection: 'New collection',
   runImport: 'Run import',
   myTasks: 'Waiting on me',
   myTasksNone: 'Nothing is waiting on you.',

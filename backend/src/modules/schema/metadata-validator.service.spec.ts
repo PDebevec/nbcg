@@ -150,10 +150,12 @@ describe('MetadataValidatorService', () => {
       { id: null, metadata: primary, itemState: 'NEW', targetState: 'DRAFT' },
       { id: null, metadata: primary, itemState: 'NEW', targetState: 'RECORD' },
       { id: 'p', metadata: primary, itemState: 'DRAFT', targetState: 'RECORD' },
-      // An ordinary collection still needs its material type.
-      { id: null, metadata: { title: 'Zbirka', collectionType: 3 }, itemState: 'NEW', targetState: 'DRAFT' },
+      // An ordinary collection's material type is optional; a serial collection still needs it.
+      { id: null, metadata: { title: 'Zbirka', collectionType: 3 }, itemState: 'NEW', targetState: 'RECORD' },
+      { id: null, metadata: { title: 'Časopis', collectionType: 4 }, itemState: 'NEW', targetState: 'DRAFT' },
     ]);
     expect(results.map((r) => [r.ok, r.missing.map((m) => m.path)])).toEqual([
+      [true, []],
       [true, []],
       [true, []],
       [true, []],

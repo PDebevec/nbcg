@@ -69,6 +69,14 @@ const recordTypeIn = (...codes: string[]): Condition => ({ ref: 'recordType', in
 const UNDER_SERIAL: Condition = { ref: 'parentCollectionType', eq: 4 };
 
 /**
+ * An ordinary collection (`collectionType` 3) groups items of any kind: its
+ * material type is optional, and the record type and level it derives are
+ * hidden. A serial collection (4) keeps them: its ISSN and numbering rules
+ * read the material type.
+ */
+const IS_COLLECTION: Condition = { ref: 'collectionType', eq: 3 };
+
+/**
  * The save goes to RECORD. The publish fields are required only then; a draft
  * needs only what the base `required` flags ask for (title, material type, …).
  */
@@ -131,10 +139,19 @@ const FIELD_SPECS: FieldSpec[] = [
     // Baked into the item id at creation; PATCH rejects a change.
     rules: [{ when: { not: { ref: 'itemState', eq: 'NEW' } }, set: { readOnly: true, help: RULE_LABELS.cobissIdLocked } }],
   },
-  { key: 'recordType', type: 'enum', vocabulary: 'recordType', group: 'identification', parentInheritable: true },
-  { key: 'bibliographicLevel', type: 'enum', vocabulary: 'bibliographicLevel', group: 'identification', parentInheritable: true },
-  // Drives every other rule, hence required for drafts too.
-  { key: 'materialType', type: 'enum', vocabulary: 'materialType', group: 'identification', required: true, parentInheritable: true },
+  {
+    key: 'recordType', type: 'enum', vocabulary: 'recordType', group: 'identification', parentInheritable: true,
+    rules: [{ when: IS_COLLECTION, set: { visible: false } }],
+  },
+  {
+    key: 'bibliographicLevel', type: 'enum', vocabulary: 'bibliographicLevel', group: 'identification', parentInheritable: true,
+    rules: [{ when: IS_COLLECTION, set: { visible: false } }],
+  },
+  // Drives every other rule, hence required for drafts too — except on an ordinary collection.
+  {
+    key: 'materialType', type: 'enum', vocabulary: 'materialType', group: 'identification', required: true, parentInheritable: true,
+    rules: [{ when: IS_COLLECTION, set: { required: false } }],
+  },
   { key: 'documentTypology', type: 'string', group: 'identification' },
   {
     key: 'isbn', type: 'string', multiple: true, group: 'identification',
