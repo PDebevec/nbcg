@@ -283,6 +283,10 @@ export default {
     },
     childItems: 'nema jedinica | {count} jedinica | {count} jedinica',
     childIssues: 'nema brojeva | {count} broj | {count} brojeva',
+    bubble: {
+      collection: 'Zbirka',
+      serial: 'Periodika',
+    },
     onlyFew: 'Ovdje samo {n}. Cijeli katalog ima {m} rezultata za „{q}“.',
     showAll: 'Prikaži svih {m}',
     serialText: 'Tekst novina i časopisa pretražuje se u svakom od njih:',

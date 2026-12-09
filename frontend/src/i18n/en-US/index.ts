@@ -283,6 +283,10 @@ export default {
     },
     childItems: 'no items | {count} item | {count} items',
     childIssues: 'no issues | {count} issue | {count} issues',
+    bubble: {
+      collection: 'Collection',
+      serial: 'Serial',
+    },
     onlyFew: 'Only {n} found here. The whole catalogue has {m} results for “{q}”.',
     showAll: 'Show all {m}',
     serialText: 'The text of newspapers and periodicals is searched in each of them:',

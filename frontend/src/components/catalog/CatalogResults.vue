@@ -13,8 +13,14 @@
       <span class="cat-card__cover">
         <img v-if="coverUrl(item)" :src="coverUrl(item)" alt="" loading="lazy" />
         <q-icon v-else :name="materialIcon(item.source.metadata.materialType)" size="28px" class="cat-card__cover-icon" />
+        <q-badge v-if="isCollection(item)" class="cat-bubble cat-bubble--cover">
+          <q-icon name="o_folder" size="16px" />
+          <span class="cat-bubble__kind">{{ bubbleKind(item) }}</span>
+          <span class="cat-bubble__rule" aria-hidden="true" />
+          <span class="cat-bubble__count">{{ bubbleCount(item) }}</span>
+        </q-badge>
         <q-badge
-          v-if="item.source.metadata.materialType"
+          v-else-if="item.source.metadata.materialType"
           class="badge-soft cat-type"
           :class="`badge-soft--${materialTone(item.source.metadata.materialType)}`"
         >
@@ -24,7 +30,12 @@
       <span class="cat-card__body">
         <span class="cat-card__title">{{ item.source.metadata.title }}</span>
         <span class="cat-card__creator">{{ creatorLine(item) }}</span>
-        <span class="cat-card__foot">
+        <!-- A collection: its years and material type; the extent and scans live on its children -->
+        <span v-if="isCollection(item)" class="cat-card__foot">
+          <span>{{ yearSpan(item) }}</span>
+          <span>{{ typeLabel(item) }}</span>
+        </span>
+        <span v-else class="cat-card__foot">
           <span>{{ item.source.metadata.publicationDate1 }}</span>
           <span v-if="hasNoFiles(item)" class="cat-card__unscanned">{{ t('catalog.notScanned') }}</span>
           <span v-else>{{ extentLabel(item.source.metadata.extent) }}</span>
@@ -41,7 +52,17 @@
         <q-icon v-else :name="materialIcon(item.source.metadata.materialType)" size="26px" />
       </span>
       <span class="cat-row__text">
-        <span class="cat-row__meta">
+        <span v-if="isCollection(item)" class="cat-row__meta">
+          <q-badge class="cat-bubble">
+            <q-icon name="o_folder" size="16px" />
+            <span class="cat-bubble__kind">{{ bubbleKind(item) }}</span>
+            <span class="cat-bubble__rule" aria-hidden="true" />
+            <span class="cat-bubble__count">{{ bubbleCount(item) }}</span>
+          </q-badge>
+          <span v-if="yearSpan(item)" class="cat-row__year">{{ yearSpan(item) }}</span>
+          <span v-if="typeLabel(item)" class="cat-row__year">{{ typeLabel(item) }}</span>
+        </span>
+        <span v-else class="cat-row__meta">
           <q-badge
             v-if="item.source.metadata.materialType"
             class="badge-soft cat-type"
@@ -113,6 +134,35 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { codeLabel } = useCodeLabel();
 const { extentLabel } = useExtentLabel();
+
+// A collection or serial looks like any item; only its bubble stands out
+// (design canvas: Catalogue B3): "COLLECTION | 412 items", "SERIAL | 2318 issues".
+
+function isCollection(hit: SearchHit): boolean {
+  return (hit.source.metadata.collectionType ?? 0) > 0;
+}
+
+function isSerial(hit: SearchHit): boolean {
+  return hit.source.metadata.collectionType === 4;
+}
+
+function bubbleKind(hit: SearchHit): string {
+  return t(isSerial(hit) ? 'catalog.bubble.serial' : 'catalog.bubble.collection');
+}
+
+function bubbleCount(hit: SearchHit): string {
+  return t(isSerial(hit) ? 'catalog.childIssues' : 'catalog.childItems', hit.source.metadata.childrenInRecords ?? 0);
+}
+
+function yearSpan(hit: SearchHit): string {
+  const m = hit.source.metadata;
+  return [m.publicationDate1, m.publicationDate2].filter(Boolean).join('–');
+}
+
+function typeLabel(hit: SearchHit): string {
+  const type = hit.source.metadata.materialType;
+  return type ? codeLabel(type) : '';
+}
 </script>
 
 <style scoped lang="sass">
@@ -172,6 +222,44 @@ const { extentLabel } = useExtentLabel();
   letter-spacing: 0.04em
   font-size: 11.5px
   font-weight: 700
+
+// The collection / serial bubble: a navy pill, the count in gold. On a cover
+// it gets a paper outline and a soft shadow to stand off the scan.
+.cat-bubble
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  height: 30px
+  padding: 0 10px 0 8px
+  border-radius: 999px
+  background: $primary
+  color: #fff
+  font-size: 12.5px
+  font-weight: 700
+  line-height: 1
+  white-space: nowrap
+  &--cover
+    position: absolute
+    top: 10px
+    left: 10px
+    max-width: calc(100% - 20px)
+    border: 2px solid $surface
+    box-shadow: 0 2px 8px rgba($dark, 0.28)
+
+.cat-bubble__kind
+  text-transform: uppercase
+  letter-spacing: 0.02em
+
+.cat-bubble__rule
+  width: 1px
+  height: 14px
+  background: rgba(255, 255, 255, 0.35)
+
+.cat-bubble__count
+  font-weight: 600
+  color: #E9C77B
+  overflow: hidden
+  text-overflow: ellipsis
 
 .cat-card__body
   display: flex
