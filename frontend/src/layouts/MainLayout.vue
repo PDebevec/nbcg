@@ -123,9 +123,14 @@
     </q-header>
 
     <q-page-container>
+      <!-- A page that awaits its first data in setup (the catalogue) is held by
+           <Suspense>: the previous page stays, with the loading bar on top, and
+           the new one appears complete. Pages without an await render at once. -->
       <router-view v-slot="{ Component }">
         <transition name="page-transition" mode="out-in">
-          <component :is="Component" />
+          <Suspense @pending="onPagePending" @resolve="onPageResolved">
+            <component :is="Component" :key="viewKey" />
+          </Suspense>
         </transition>
       </router-view>
     </q-page-container>
@@ -212,6 +217,8 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { LoadingBar } from 'quasar';
+import { pagePending, pageResolved } from 'src/utils/pageReady';
 import logo from 'src/assets/logoV3_trimmed_white.jpg';
 import LanguageLinks from 'components/LanguageLinks.vue';
 import { auth, login, logout } from 'src/services/keycloak';
@@ -222,6 +229,25 @@ const { canAccessAdmin } = useAuthz();
 const route = useRoute();
 
 const compactFooter = computed(() => route.meta.compactFooter === true);
+
+/**
+ * A fresh page instance per path (another record is another page), and for the
+ * catalogue per collection, so each waits for its first data under <Suspense>.
+ * Any other query change (filters, page, ?year=) reuses the instance.
+ */
+const viewKey = computed(() =>
+  route.path === '/catalog' ? `catalog:${typeof route.query.collection === 'string' ? route.query.collection : ''}` : route.path,
+);
+
+function onPagePending() {
+  pagePending();
+  LoadingBar.start();
+}
+
+function onPageResolved() {
+  LoadingBar.stop();
+  pageResolved();
+}
 
 const displayName = computed(() => auth.fullName || auth.username || t('nav.profile'));
 

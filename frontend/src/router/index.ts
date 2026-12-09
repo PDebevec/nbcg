@@ -8,6 +8,7 @@ import {
 import routes from './routes';
 import { keycloak, login } from 'src/services/keycloak';
 import { hasAllScopes } from 'src/composables/useAuthz';
+import { whenPageReady } from 'src/utils/pageReady';
 
 /*
  * If not building with SSR mode, you can
@@ -26,7 +27,10 @@ export default defineRouter(function (/* { store, ssrContext } */) {
       : createWebHashHistory;
 
   const Router = createRouter({
-    scrollBehavior: () => ({ left: 0, top: 0 }),
+    // To the top once the new page is on screen: a page that waits for its
+    // data keeps the previous one shown (MainLayout's <Suspense>), and that
+    // one should not jump to the top first.
+    scrollBehavior: () => whenPageReady().then(() => ({ left: 0, top: 0 })),
     routes,
 
     // Leave this as is and make changes in quasar.conf.js instead!

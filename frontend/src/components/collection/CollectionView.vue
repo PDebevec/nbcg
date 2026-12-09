@@ -116,7 +116,8 @@
     <section class="coll-items" aria-labelledby="coll-items-h">
       <h2 id="coll-items-h" class="coll-h2">
         {{ t('collectionPage.items') }}
-        <span class="coll-h2__note">· {{ t('catalog.results', total) }}<template v-if="subCollections.length">, {{ t('collectionPage.subsIncluded') }}</template></span>
+        <!-- No count on the first load, rather than "0 results" -->
+        <span v-if="!loading || items.length" class="coll-h2__note">· {{ t('catalog.results', total) }}<template v-if="subCollections.length">, {{ t('collectionPage.subsIncluded') }}</template></span>
       </h2>
 
       <div class="coll-search">
@@ -164,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { listChildren, searchItems, type RecordMetadata, type SearchHit } from 'src/api/search';
@@ -215,6 +216,7 @@ const {
   languageOptions,
   sortOptions,
   activeChips,
+  ready,
 } = useCatalogSearch({ scope: () => props.item.id });
 const { view, viewOptions } = useCatalogView();
 
@@ -259,23 +261,17 @@ function subCaption(hit: SearchHit): string {
   return [count, span].filter(Boolean).join(' · ');
 }
 
-watch(
-  () => props.item.id,
-  async (id) => {
-    children.value = [];
-    allSubs.value = false;
-    itemsCount.value = null;
-    const [kids, inside] = await Promise.allSettled([
-      // One page; a collection has a handful of direct children
-      listChildren(id, { type: 'records', limit: 100, fields: SUB_FIELDS }),
-      searchItems({ type: 'records', collection: id, collectionType: '0', limit: 1, fields: 'id' }),
-    ]);
-    if (props.item.id !== id) return;
-    if (kids.status === 'fulfilled') children.value = kids.value.hits;
-    if (inside.status === 'fulfilled') itemsCount.value = inside.value.total;
-  },
-  { immediate: true },
-);
+// Once per instance: each record is its own page instance (MainLayout keys on the path)
+async function loadChildren(id: string) {
+  const [kids, inside] = await Promise.allSettled([
+    // One page; a collection has a handful of direct children
+    listChildren(id, { type: 'records', limit: 100, fields: SUB_FIELDS }),
+    searchItems({ type: 'records', collection: id, collectionType: '0', limit: 1, fields: 'id' }),
+  ]);
+  if (kids.status === 'fulfilled') children.value = kids.value.hits;
+  if (inside.status === 'fulfilled') itemsCount.value = inside.value.total;
+}
+const childrenLoaded = loadChildren(props.item.id);
 
 // ── About ──────────────────────────────────────────────────────────────────
 interface Row {
@@ -316,6 +312,11 @@ async function copyCitation() {
   await copyToClipboard(`${head}. ${t('record.citeSource')}. ${short}, ${t('record.citeAccessed', { date: accessed })}.`);
   $q.notify({ message: t('record.citationCopied'), icon: 'o_content_copy', color: 'primary' });
 }
+
+// The page (RecordDetailPage, under <Suspense> in MainLayout) renders once
+// the counts, the sub-collections and the filter options are in; the items
+// load on the page, under a spinner (CatalogResults). Last in setup.
+await Promise.all([childrenLoaded, ready]);
 </script>
 
 <style scoped lang="sass">

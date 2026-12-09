@@ -53,9 +53,7 @@
   </section>
 
   <div class="site-container ser-body">
-    <div v-if="spanLoading" class="ser-loading"><q-spinner size="28px" color="primary" /></div>
-
-    <div v-else-if="!firstYear" class="ser-empty">
+    <div v-if="!firstYear" class="ser-empty">
       <span class="ser-empty__title">{{ t('serialPage.noIssues') }}</span>
     </div>
 
@@ -119,7 +117,21 @@
           </div>
         </div>
 
-        <div v-if="yearLoading" class="ser-loading"><q-spinner size="28px" color="primary" /></div>
+        <!-- Another year: its real calendars (the days are known, only the issues are not), dimmed -->
+        <div v-if="yearLoading" class="ser-months ser-months--loading" aria-hidden="true">
+          <div v-for="month in months" :key="month.index" class="ser-month">
+            <div class="ser-month__head">
+              <span class="ser-month__name">{{ month.name }}</span>
+            </div>
+            <div class="ser-cal">
+              <span v-for="(d, i) in weekdays" :key="`w${i}`" class="ser-cal__wd">{{ d }}</span>
+              <template v-for="(cell, i) in month.cells" :key="i">
+                <span v-if="!cell.day" class="ser-cal__blank" />
+                <span v-else class="ser-cal__day">{{ cell.day }}</span>
+              </template>
+            </div>
+          </div>
+        </div>
 
         <div v-else-if="!yearIssues.length" class="ser-empty">
           <span class="ser-empty__title">{{ t('serialPage.noIssuesYear', { year }) }}</span>
@@ -249,38 +261,29 @@ function yearOf(date: string | undefined): number | null {
 // ── Span: first and last issue online ──────────────────────────────────────
 const firstIssue = ref<SearchHit | null>(null);
 const lastIssue = ref<SearchHit | null>(null);
-const spanLoading = ref(true);
 
 const firstYear = computed(() => yearOf(firstIssue.value?.source.metadata.issue?.date) ?? 0);
 const lastYear = computed(() => yearOf(lastIssue.value?.source.metadata.issue?.date) ?? firstYear.value);
 
-watch(
-  () => props.item.id,
-  async (id) => {
-    spanLoading.value = true;
-    firstIssue.value = null;
-    lastIssue.value = null;
-    try {
-      const base = { type: 'records' as const, collection: id, sort: 'issueDate' as const, limit: 1, fields: ISSUE_FIELDS };
-      const first = await searchItems(base);
-      if (props.item.id !== id) return;
-      firstIssue.value = first.hits[0] ?? null;
-      // No descending sort: the last issue is the last page of one
-      if (first.total > 1) {
-        const last = await searchItems({ ...base, page: first.total });
-        if (props.item.id !== id) return;
-        lastIssue.value = last.hits[0] ?? null;
-      } else {
-        lastIssue.value = firstIssue.value;
-      }
-    } catch {
-      // keep what loaded; without a first issue the page says there are none
-    } finally {
-      if (props.item.id === id) spanLoading.value = false;
+// Once per instance (each record is its own page instance: MainLayout keys on
+// the path), awaited at the end of setup: the span decides the year table.
+async function loadSpan(id: string) {
+  try {
+    const base = { type: 'records' as const, collection: id, sort: 'issueDate' as const, limit: 1, fields: ISSUE_FIELDS };
+    const first = await searchItems(base);
+    firstIssue.value = first.hits[0] ?? null;
+    // No descending sort: the last issue is the last page of one
+    if (first.total > 1) {
+      const last = await searchItems({ ...base, page: first.total });
+      lastIssue.value = last.hits[0] ?? null;
+    } else {
+      lastIssue.value = firstIssue.value;
     }
-  },
-  { immediate: true },
-);
+  } catch {
+    // keep what loaded; without a first issue the page says there are none
+  }
+}
+const spanLoaded = loadSpan(props.item.id);
 
 const front = computed(() => coverUrl(props.item) ?? (lastIssue.value ? coverUrl(lastIssue.value) : null));
 
@@ -333,7 +336,6 @@ const decades = computed(() => {
 const yearIssues = ref<SearchHit[]>([]);
 const yearLoading = ref(false);
 let yearRequest = 0;
-
 watch(
   [() => props.item.id, year],
   async ([id, y]) => {
@@ -437,6 +439,11 @@ const aboutRows = computed(() => {
   ];
   return list.filter(([, v]) => v).map(([key, value]) => ({ label: t(key), value: value as string }));
 });
+
+// The page (RecordDetailPage, under <Suspense> in MainLayout) renders once the
+// span is in, so the year table and the year's head are final. The year's
+// issues load on the page, over its calendars (dimmed meanwhile). Last in setup.
+await spanLoaded;
 </script>
 
 <style scoped lang="sass">
@@ -592,11 +599,6 @@ const aboutRows = computed(() => {
   padding-top: 28px
   padding-bottom: 64px
 
-.ser-loading
-  display: flex
-  justify-content: center
-  padding: 40px 0
-
 .ser-empty
   display: flex
   flex-direction: column
@@ -709,6 +711,10 @@ const aboutRows = computed(() => {
   display: grid
   grid-template-columns: repeat(4, minmax(0, 1fr))
   gap: 14px
+
+.ser-months--loading
+  opacity: 0.5
+  transition: opacity 0.15s
 
 .ser-month
   display: flex

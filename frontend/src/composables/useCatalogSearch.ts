@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { searchItems, suggestValues, type ResolvedCode, type SearchHit } from 'src/api/search';
@@ -178,7 +178,7 @@ export function useCatalogSearch(options: { scope?: () => string } = {}) {
     languageCodes.value.map((s) => ({ value: s.value.en, label: codeLabel(s.value), count: s.count })),
   );
 
-  onMounted(async () => {
+  async function fetchFacets() {
     try {
       const [types, langs] = await Promise.all([
         suggestValues({ field: 'materialType', limit: 50, type: 'records' }),
@@ -190,7 +190,15 @@ export function useCatalogSearch(options: { scope?: () => string } = {}) {
       typeCodes.value = [];
       languageCodes.value = [];
     }
-  });
+  }
+  const facetsFetch = fetchFacets();
+
+  /**
+   * Settles when the filter options are in (never rejects): what shapes the
+   * page around the results. A page that awaits it in setup opens with its
+   * filters in place; the results load on the page, under a spinner.
+   */
+  const ready: Promise<void> = facetsFetch;
 
   // ── Toolbar ──────────────────────────────────────────────────────────────
   const sortOptions = computed(() => [
@@ -242,6 +250,7 @@ export function useCatalogSearch(options: { scope?: () => string } = {}) {
   });
 
   return {
+    ready,
     query,
     scope,
     navigate,

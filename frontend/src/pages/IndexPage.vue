@@ -209,7 +209,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { searchItems, suggestValues, type SearchHit } from 'src/api/search';
@@ -384,8 +384,12 @@ const ABOUT_FACTS = [
   { key: 'programme', icon: 'o_account_balance' },
 ];
 
-onMounted(() => {
-  void (async () => {
+// The page renders once all of this is in: until then the previous page stays,
+// with the loading bar (<Suspense> in MainLayout), so the sections, the counts
+// and the newest items do not grow into place. Each part settles on its own
+// failure (the section then hides). Last in setup.
+await Promise.all([
+  (async () => {
     try {
       const result = await searchItems({
         type: 'records',
@@ -408,23 +412,23 @@ onMounted(() => {
     } catch {
       newestItems.value = [];
     }
-  })();
-  void (async () => {
+  })(),
+  (async () => {
     try {
       const { suggestions } = await suggestValues({ field: 'materialType', limit: 50, type: 'records' });
       typeCounts.value = Object.fromEntries(suggestions.map((s) => [s.value.en, s.count]));
     } catch {
       typeCounts.value = null;
     }
-  })();
-  void (async () => {
+  })(),
+  (async () => {
     try {
       await loadThemes();
     } catch {
       themes.value = [];
     }
-  })();
-});
+  })(),
+]);
 </script>
 
 <style scoped lang="sass">

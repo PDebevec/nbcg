@@ -98,9 +98,12 @@
             <h1 v-else id="results-h" class="cat-head__title">{{ t('catalog.title') }}</h1>
             <div class="cat-head__summary">
               <q-spinner v-if="loading" size="14px" color="primary" class="q-mr-xs" />
-              <strong>{{ t('catalog.results', total) }}</strong>
-              <template v-if="query.q && !collectionHit"> {{ t('catalog.forQuery', { q: query.q }) }}</template>
-              <template v-if="total > 0"> · {{ t('catalog.showingRange', { from: rangeFrom, to: rangeTo }) }}</template>
+              <!-- First load: no count yet, rather than "0 results" -->
+              <template v-if="!loading || items.length">
+                <strong>{{ t('catalog.results', total) }}</strong>
+                <template v-if="query.q && !collectionHit"> {{ t('catalog.forQuery', { q: query.q }) }}</template>
+                <template v-if="total > 0"> · {{ t('catalog.showingRange', { from: rangeFrom, to: rangeTo }) }}</template>
+              </template>
             </div>
           </div>
           <CatalogToolbar
@@ -173,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { getItem, listChildren, type SearchHit } from 'src/api/search';
@@ -215,6 +218,7 @@ const {
   languageOptions,
   sortOptions,
   activeChips,
+  ready,
 } = useCatalogSearch();
 const { view, viewOptions } = useCatalogView();
 
@@ -236,31 +240,31 @@ const childrenTotal = ref(0);
 
 const CHILD_FIELDS = 'metadata.title,metadata.collectionType,metadata.childrenInRecords';
 
-watch(
-  () => query.value.collection,
-  async (collectionId) => {
-    collectionHit.value = null;
-    collectionMissing.value = false;
-    children.value = [];
-    childrenTotal.value = 0;
-    if (!collectionId) return;
-    try {
-      const hit = await getItem(collectionId);
-      if (query.value.collection !== collectionId) return;
-      collectionHit.value = hit;
-      // A serial's children are its issues: counted on the serial itself
-      if (hit.source.metadata.collectionType === 4) return;
-      // One page; a theme has a handful of direct children
-      const result = await listChildren(collectionId, { type: 'records', limit: 100, fields: CHILD_FIELDS });
-      if (query.value.collection !== collectionId) return;
-      children.value = result.hits;
-      childrenTotal.value = result.total;
-    } catch (err) {
-      if (query.value.collection === collectionId && apiErrorStatus(err) === 404) collectionMissing.value = true;
-    }
-  },
-  { immediate: true },
-);
+async function loadCollection(collectionId: string) {
+  collectionHit.value = null;
+  collectionMissing.value = false;
+  children.value = [];
+  childrenTotal.value = 0;
+  if (!collectionId) return;
+  try {
+    const hit = await getItem(collectionId);
+    if (query.value.collection !== collectionId) return;
+    collectionHit.value = hit;
+    // A serial's children are its issues: counted on the serial itself
+    if (hit.source.metadata.collectionType === 4) return;
+    // One page; a theme has a handful of direct children
+    const result = await listChildren(collectionId, { type: 'records', limit: 100, fields: CHILD_FIELDS });
+    if (query.value.collection !== collectionId) return;
+    children.value = result.hits;
+    childrenTotal.value = result.total;
+  } catch (err) {
+    if (query.value.collection === collectionId && apiErrorStatus(err) === 404) collectionMissing.value = true;
+  }
+}
+
+// Loaded once, awaited at the end of setup: another ?collection= is a new
+// instance of this page (MainLayout keys the catalogue on it).
+const collectionLoaded = loadCollection(query.value.collection);
 
 type ScopeKind = 'theme' | 'collection' | 'serial';
 
@@ -306,6 +310,13 @@ const makeupLine = computed(() => {
     .map(([n, key]) => t(`catalog.makeup.${key}`, n))
     .join(' · ');
 });
+
+// The page renders once what shapes it is in: the collection in the band and
+// the filter options. Until then the previous page stays, with the loading
+// bar on top (<Suspense> in MainLayout). The results are not awaited: they
+// load here, under a spinner (CatalogResults). Last in setup, after
+// everything above is registered.
+await Promise.all([ready, collectionLoaded]);
 </script>
 
 <style scoped lang="sass">

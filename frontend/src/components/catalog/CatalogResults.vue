@@ -7,6 +7,11 @@
     <q-btn v-if="canClear" outline no-caps color="primary" :label="t('catalog.clearAll')" class="q-mt-md" @click="emit('clear')" />
   </div>
 
+  <!-- First load: a spinner where the results will be. A reload keeps the old hits, dimmed. -->
+  <div v-else-if="loading && items.length === 0" class="cat-wait">
+    <q-spinner size="36px" color="primary" />
+  </div>
+
   <!-- Grid -->
   <div v-else-if="view === 'grid'" class="cat-grid" :class="{ 'cat-grid--loading': loading }">
     <router-link v-for="item in items" :key="item.id" :to="`/catalog/${item.id}`" class="cat-card">
@@ -376,7 +381,13 @@ function typeLabel(hit: SearchHit): string {
   flex-shrink: 0
   color: $primary
 
-// ── Empty, pagination ──────────────────────────────────────────────────────
+// ── First load, empty, pagination ──────────────────────────────────────────
+.cat-wait
+  display: flex
+  justify-content: center
+  padding: 80px 0
+
+
 .cat-empty
   display: flex
   flex-direction: column

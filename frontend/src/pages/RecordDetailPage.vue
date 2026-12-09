@@ -4,7 +4,7 @@
     <SerialView v-if="item && meta.collectionType === 4" :item="item" :parents="parents" />
     <CollectionView v-else-if="item && isCollection" :item="item" :parents="parents" />
 
-    <div v-else class="site-container rec">
+    <div v-else-if="!redirecting" class="site-container rec">
       <!-- Breadcrumb + back -->
       <div class="rec__top">
         <nav class="rec__crumb" :aria-label="t('nav.breadcrumb')">
@@ -28,20 +28,8 @@
         </router-link>
       </div>
 
-      <!-- Loading skeleton -->
-      <template v-if="loading">
-        <div class="rec__head">
-          <div class="rec__head-text">
-            <q-skeleton type="text" width="140px" />
-            <q-skeleton type="text" width="60%" height="44px" />
-            <q-skeleton type="text" width="45%" />
-          </div>
-        </div>
-        <q-skeleton height="640px" class="rec__skeleton-viewer" />
-      </template>
-
       <!-- Not found -->
-      <div v-else-if="!item" class="rec__missing">
+      <div v-if="!item" class="rec__missing">
         <q-icon name="o_search_off" size="40px" />
         <div class="rec__missing-title">{{ t('record.notFound') }}</div>
         <q-btn outline no-caps color="primary" icon="o_arrow_back" :label="t('record.backToCatalog')" to="/catalog" class="q-mt-md" />
@@ -272,7 +260,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, copyToClipboard } from 'quasar';
@@ -307,7 +295,8 @@ const { codeLabel } = useCodeLabel();
 const { extentLabel } = useExtentLabel();
 
 const item = ref<SearchHit | null>(null);
-const loading = ref(true);
+/** A theme on its way to the catalogue: nothing to show here meanwhile */
+const redirecting = ref(false);
 const parents = ref<SearchHit[]>([]);
 const siblings = ref<SearchHit[]>([]);
 const siblingsTotal = ref(0);
@@ -338,15 +327,12 @@ const RELATED_FIELDS = [
 ].join(',');
 
 async function load(id: string) {
-  loading.value = true;
-  item.value = null;
-  parents.value = [];
-  siblings.value = [];
   try {
     const hit = await getItem(id);
     // A theme (primary collection) is the catalogue scoped to it
     if (hit.source.metadata.collectionType === 1) {
-      void router.replace({ path: '/catalog', query: { collection: id } });
+      redirecting.value = true;
+      await router.replace({ path: '/catalog', query: { collection: id } });
       return;
     }
     item.value = hit;
@@ -354,8 +340,6 @@ async function load(id: string) {
     selectedFileId.value = (previewable ?? files.value[0])?.id ?? null;
   } catch {
     item.value = null;
-  } finally {
-    loading.value = false;
   }
   if (!item.value) return;
   await loadParents(item.value);
@@ -385,14 +369,6 @@ async function loadParents(hit: SearchHit) {
   }
 }
 
-// The route keeps the same component between two records (same path pattern)
-watch(
-  () => route.params.id,
-  (id) => {
-    if (typeof id === 'string') void load(id);
-  },
-  { immediate: true },
-);
 
 // ── Title block ────────────────────────────────────────────────────────────
 const kindCaption = computed(() => {
@@ -596,6 +572,14 @@ function issueLabel(hit: SearchHit): string {
 function issueDate(hit: SearchHit): string {
   return hit.source.metadata.issue?.date || hit.source.metadata.publicationDate1 || '';
 }
+
+// The page renders once the item, its parents and the related cards are in:
+// until then the previous page stays, with the loading bar (<Suspense> in
+// MainLayout). Each record is its own instance (MainLayout keys pages on the
+// path), so this runs once. A collection or serial view below awaits its own
+// first data the same way. Last in setup, after everything above is registered.
+const routeId = route.params.id;
+if (typeof routeId === 'string') await load(routeId);
 </script>
 
 <style scoped lang="sass">
@@ -737,9 +721,6 @@ function issueDate(hit: SearchHit): string {
   .rec__actions
     width: 100%
     flex-wrap: wrap
-
-.rec__skeleton-viewer
-  border-radius: 10px
 
 .rec__missing
   display: flex
